@@ -1,0 +1,6 @@
+[Unit]
+Description=Sync nwg-dock-hyprland colours with the Caelestia scheme
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/caelestia-dock-sync

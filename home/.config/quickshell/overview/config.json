@@ -1,0 +1,14 @@
+{
+  "appearance": {
+    "colorSource": "caelestia",
+    "font": { "family": { "main": "Inter", "title": "Inter", "expressive": "Inter" } }
+  },
+  "overview": {
+    "rows": 1,
+    "columns": 3,
+    "scale": 0.2,
+    "hideEmptyRows": false,
+    "showSpecialWorkspaces": false,
+    "effects": { "enableBackdrop": true, "enableBlur": true }
+  }
+}

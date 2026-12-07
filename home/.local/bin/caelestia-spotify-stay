@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# If the view was yanked to workspace 3, go back to the given workspace.
+set -euo pipefail
+stay="${1:-}"
+if [[ -z "$stay" || "$stay" == "3" ]]; then
+  exit 0
+fi
+for _ in 1 2 3 4 5 6 7 8; do
+  sleep 0.15
+  now=$(hyprctl activeworkspace 2>/dev/null | awk '/^workspace / { print $2; exit }')
+  if [[ "$now" == "3" ]]; then
+    hyprctl dispatch "hl.dsp.focus({ workspace = ${stay} })" >/dev/null
+  fi
+done

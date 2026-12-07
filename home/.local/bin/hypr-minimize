@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Minimize / restore for Hyprland (no native minimize).
+#   hypr-minimize minimize [0xADDR]   minimize the focused (or given) window
+#   hypr-minimize restore-last        restore the last window minimized FROM THE CURRENT workspace
+#   hypr-minimize restore 0xADDR      restore a specific window (back to its origin workspace)
+#   hypr-minimize list                list minimized windows: address<TAB>origin ws<TAB>class<TAB>title
+#
+# How it works (shared with the title-bar buttons, the dock and the 3-finger swipe, see
+# ~/.config/caelestia/hypr-windows.lua): the window is tagged "minimized-from-<ws>" and moved to the
+# hidden special workspace "special:minimized". The state file below keeps the order (newest last):
+#   ~/.local/state/caelestia/minimized     <address>\t<origin ws>\t<epoch>
+set -uo pipefail
+STATE="$HOME/.local/state/caelestia/minimized"
+note() { notify-send -a Hyprland -u low -t 1500 "$1" 2>/dev/null || true; }
+sig() {
+  if [[ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
+    HYPRLAND_INSTANCE_SIGNATURE="$(ls -t "${XDG_RUNTIME_DIR:-/run/user/$UID}/hypr" 2>/dev/null | head -1)"; export HYPRLAND_INSTANCE_SIGNATURE
+  fi
+}
+sig
+norm() { local a="$1"; [[ "$a" == 0x* ]] || a="0x$a"; printf %s "$a"; }
+
+# minimized windows (JSON lines): addr, origin ws (from tag), class, title
+minimized() {
+  hyprctl clients -j | python3 -c "
+import json,sys,re
+for c in json.load(sys.stdin):
+    if c.get(\"workspace\",{}).get(\"name\")!=\"special:minimized\": continue
+    ws=-99
+    for t in c.get(\"tags\",[]):
+        m=re.match(r\"minimized-from-(-?\d+)\",t.rstrip(\"*\"))
+        if m: ws=int(m.group(1))
+    print(c[\"address\"],ws,c[\"class\"],c[\"title\"],sep=\"\t\")
+"
+}
+
+prune() { # drop state lines whose window is not minimized any more
+  [[ -f "$STATE" ]] || return 0
+  local live; live="$(minimized | cut -f1)"
+  local tmp; tmp="$(mktemp)"
+  TAB=$(printf "\t"); while IFS="$TAB" read -r a ws t; do
+    [[ -n "$a" ]] && grep -qx "$a" <<<"$live" && printf "%s\t%s\t%s\n" "$a" "$ws" "$t"
+  done < "$STATE" > "$tmp"
+  mv "$tmp" "$STATE"
+}
+
+cmd="${1:-}"; shift || true
+case "$cmd" in
+  minimize)
+    if [[ -n "${1:-}" ]]; then a="$(norm "$1")"; hyprctl eval "HF.minimize(\"$a\")"
+    else hyprctl eval "HF.minimize(nil)"; fi ;;
+  restore)
+    [[ -n "${1:-}" ]] || { echo "usage: hypr-minimize restore 0xADDR" >&2; exit 1; }
+    a="$(norm "$1")"; hyprctl eval "HF.restore(\"$a\")"; prune ;;
+  restore-last)
+    cur="$(hyprctl activeworkspace -j | python3 -c "import json,sys; print(json.load(sys.stdin)[\"id\"])")"
+    prune
+    pick=""
+    if [[ -f "$STATE" ]]; then
+      pick="$(awk -F"\t" -v ws="$cur" "\$2==ws{a=\$1} END{print a}" "$STATE")"
+    fi
+    if [[ -z "$pick" ]]; then # state file missing: fall back to the tag on live windows
+      pick="$(minimized | awk -F"\t" -v ws="$cur" "\$2==ws{a=\$1} END{print a}")"
+    fi
+    if [[ -z "$pick" ]]; then note "Nothing minimized on workspace $cur"; exit 0; fi
+    hyprctl eval "HF.restore(\"$pick\")"; prune ;;
+  list)
+    prune; minimized ;;
+  *) sed -n "2,9p" "$0"; exit 1 ;;
+esac

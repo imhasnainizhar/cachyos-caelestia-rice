@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# caelestia-spaces-sync N : set the Caelestia bar's shown workspace count to N (Spaces overview).
+n=${1:-3}; [[ "$n" =~ ^[0-9]+$ ]] || exit 1; [ "$n" -lt 1 ] && n=1
+f="$HOME/.config/caelestia/shell.json"
+cur=$(jq -r '.bar.workspaces.shown // empty' "$f" 2>/dev/null)
+[ "$cur" = "$n" ] && exit 0
+tmp=$(mktemp "$f.XXXX") && jq --argjson n "$n" '.bar.workspaces.shown = $n' "$f" > "$tmp" && cat "$tmp" > "$f"; rm -f "$tmp"

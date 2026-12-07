@@ -1,0 +1,14 @@
+#!/bin/sh
+# systemd-sleep hook (Grok Bot, 2026-12-08): after resume, turn the displays back on
+# and make sure the Caelestia lock screen is up if the session was locked.
+[ "$1" = post ] || exit 0
+for rt in /run/user/*; do
+  uid=$(basename "$rt"); [ -d "$rt/hypr" ] || continue
+  user=$(id -nu "$uid" 2>/dev/null) || continue
+  sig=$(ls -t "$rt/hypr" | head -1)
+  ( sleep 1
+    runuser -u "$user" -- env XDG_RUNTIME_DIR="$rt" HYPRLAND_INSTANCE_SIGNATURE="$sig" \
+      hyprctl eval 'hl.dsp.dpms({ action = "enable" })' >/dev/null 2>&1
+  ) &
+done
+exit 0

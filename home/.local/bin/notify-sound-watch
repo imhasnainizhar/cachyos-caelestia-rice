@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+"""Plays a subtle sound for desktop notifications (watches the session bus).
+Skips: Do-Not-Disturb, Spotify track-change popups, fullscreen windows,
+and bursts (max one sound every 1.5 s). Turn off: desktop-sounds off"""
+import os, subprocess, time, json
+from pathlib import Path
+
+HOME = Path.home()
+SKIP_APPS = {"spotify", "Spotify"}
+last = 0.0
+
+
+def dnd():
+    r = subprocess.run(["qs", "-c", "caelestia", "ipc", "call", "notifs", "isDndEnabled"],
+                       capture_output=True, text=True, timeout=5)
+    return r.stdout.strip() == "true"
+
+
+def fullscreen():
+    try:
+        mons = json.loads(subprocess.run(["hyprctl", "monitors", "-j"], capture_output=True, text=True, timeout=5).stdout)
+        wss = {w["id"]: w for w in json.loads(subprocess.run(["hyprctl", "workspaces", "-j"], capture_output=True, text=True, timeout=5).stdout)}
+        return any(wss.get(m["activeWorkspace"]["id"], {}).get("hasfullscreen") for m in mons)
+    except Exception:
+        return False
+
+
+p = subprocess.Popen(["dbus-monitor", "--session",
+                      "type='method_call',interface='org.freedesktop.Notifications',member='Notify'"],
+                     stdout=subprocess.PIPE, text=True, bufsize=1)
+want_app = False
+for line in p.stdout:
+    if "member=Notify" in line:
+        want_app = True
+        continue
+    if want_app and line.strip().startswith("string "):
+        want_app = False
+        app = line.strip()[7:].strip('"')
+        now = time.time()
+        if app in SKIP_APPS or now - last < 1.5:
+            continue
+        try:
+            if dnd() or fullscreen():
+                continue
+        except Exception:
+            pass
+        last = now
+        subprocess.Popen([str(HOME / ".local/bin/desktop-sounds"), "play", "notify"])

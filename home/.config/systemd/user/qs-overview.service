@@ -1,0 +1,17 @@
+[Unit]
+Description=Quickshell workspace overview (Super+Tab)
+PartOf=graphical-session.target
+After=graphical-session.target caelestia-shell.service
+
+[Service]
+Environment=QS_ICON_THEME=Papirus-Dark
+Type=simple
+ExecStartPre=/bin/sleep 3
+ExecStart=/usr/bin/qs -c overview -n
+Restart=always
+RestartSec=3
+RestartSteps=5
+RestartMaxDelaySec=30
+
+[Install]
+WantedBy=graphical-session.target

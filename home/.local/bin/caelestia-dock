@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Caelestia dock launcher (called by Hyprland on start, and by caelestia-dock-sync).
+#
+# Mode file ~/.config/caelestia/dock-mode:
+#   quickshell (default) -> per-workspace Quickshell dock, ~/.config/quickshell/dock (qs-dock.service)
+#   nwg                  -> the old nwg-dock-hyprland dock (~/.local/bin/caelestia-dock.nwg)
+# Switch:  echo nwg > ~/.config/caelestia/dock-mode && caelestia-dock --restart
+set -uo pipefail
+
+MODE_FILE="$HOME/.config/caelestia/dock-mode"
+mode="quickshell"
+[[ -r "$MODE_FILE" ]] && mode="$(tr -d '[:space:]' < "$MODE_FILE")"
+
+restart=0
+if [[ "${1:-}" == "--restart" || "${CAELESTIA_DOCK_RESTART:-}" == "1" ]]; then
+  restart=1
+fi
+
+if [[ "$mode" == "nwg" ]]; then
+  systemctl --user stop qs-dock.service 2>/dev/null || true
+  exec "$HOME/.local/bin/caelestia-dock.nwg" "$@"
+fi
+
+# Quickshell dock: make sure the old dock is gone.
+pkill -f "/usr/bin/nwg-dock-hyprland" 2>/dev/null || true
+systemctl --user import-environment WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE XDG_RUNTIME_DIR 2>/dev/null || true
+if [[ "$restart" == 1 ]]; then
+  exec systemctl --user restart qs-dock.service
+fi
+exec systemctl --user start qs-dock.service

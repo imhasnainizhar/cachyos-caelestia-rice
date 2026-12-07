@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Run the Caelestia shell in the foreground for caelestia-shell.service.
+# Hardened 2026-12-08 (Grok Bot):
+#  * if the config fails to load 3 times in a row, run the last-known-good copy
+#    (~/.local/share/caelestia-lkg) so the bar and the lock screen still work;
+#  * caelestia-shell-guard re-locks the screen if the shell died while locked.
+set -u
+uid=$(id -u)
+export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$uid}
+if [ -z "${WAYLAND_DISPLAY:-}" ]; then
+  for s in "$XDG_RUNTIME_DIR"/wayland-[0-9]; do [ -S "$s" ] && export WAYLAND_DISPLAY=$(basename "$s") && break; done
+fi
+if [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && [ -d "$XDG_RUNTIME_DIR/hypr" ]; then
+  export HYPRLAND_INSTANCE_SIGNATURE=$(ls -t "$XDG_RUNTIME_DIR/hypr" | head -1)
+fi
+mycg=$(cat /proc/self/cgroup)
+for pid in $(pgrep -u "$uid" -x qs); do
+  args=$(tr '\0' ' ' < /proc/$pid/cmdline 2>/dev/null) || continue
+  case "$args" in *"-c caelestia"*|*"caelestia-lkg"*) ;; *) continue ;; esac
+  [ "$(cat /proc/$pid/cgroup 2>/dev/null)" = "$mycg" ] && continue
+  kill "$pid" 2>/dev/null
+done
+sleep 0.5
+
+cfg="$HOME/.config/quickshell/caelestia"
+lkg="$HOME/.local/share/caelestia-lkg"
+st="$HOME/.local/state/caelestia"; mkdir -p "$st"
+fails="$st/shell-fails"
+[ -f "$fails" ] || echo 0 > "$fails"
+# Config edited since the last failure -> give the real config another chance.
+if [ -n "$(find "$cfg" -newer "$fails" -type f -print -quit 2>/dev/null)" ]; then echo 0 > "$fails"; fi
+n=$(cat "$fails" 2>/dev/null || echo 0)
+
+if [ "$n" -ge 3 ] && [ -f "$lkg/shell.qml" ]; then
+  echo "caelestia-shell-run: config failed to load $n times, using last-known-good copy $lkg" >&2
+  notify-send -u critical "Caelestia shell" "Your shell config failed to load, so the last working copy is running. Fix the error (journalctl --user -u caelestia-shell) and run: systemctl --user restart caelestia-shell" 2>/dev/null &
+  "$HOME/.local/bin/caelestia-shell-guard" lkg "$lkg" &
+  exec /usr/bin/qs -p "$lkg" -n
+fi
+
+echo $((n + 1)) > "$fails"
+touch -d '-1 second' "$fails" 2>/dev/null
+"$HOME/.local/bin/caelestia-shell-guard" main "$cfg" &
+exec /usr/bin/qs -c caelestia -n

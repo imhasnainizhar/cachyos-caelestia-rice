@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Capture helper for the Caelestia bar "capture" menu (added 2026-12-08).
+#   caelestia-capture screenshot            full screen (focused monitor) -> ~/Pictures/Screenshots + clipboard
+#   caelestia-capture screenshot-region     select a region (slurp)       -> ~/Pictures/Screenshots + clipboard
+#   caelestia-capture record                start full-screen recording  -> ~/Videos/Recordings (on stop)
+#   caelestia-capture record-region         start region recording       -> ~/Videos/Recordings (on stop)
+#   caelestia-capture record-audio          full screen + system audio
+#   caelestia-capture record-region-audio   region + system audio
+#   caelestia-capture stop                  stop the recording
+#   caelestia-capture status                prints recording / idle
+# Recording uses Caelestia's own recorder (gpu-screen-recorder); screenshots use grim + slurp.
+set -uo pipefail
+uid=$(id -u)
+export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$uid}
+if [ -z "${WAYLAND_DISPLAY:-}" ]; then
+  for s in "$XDG_RUNTIME_DIR"/wayland-[0-9]; do [ -S "$s" ] && export WAYLAND_DISPLAY=$(basename "$s") && break; done
+fi
+if [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && [ -d "$XDG_RUNTIME_DIR/hypr" ]; then
+  export HYPRLAND_INSTANCE_SIGNATURE=$(ls -t "$XDG_RUNTIME_DIR/hypr" | head -1)
+fi
+
+SHOTS="$HOME/Pictures/Screenshots"
+REC=/usr/bin/gpu-screen-recorder
+notify() { notify-send -a "Capture" -i "$1" "$2" "$3" 2>/dev/null || true; }
+recording() { pidof gpu-screen-recorder >/dev/null 2>&1; }
+
+shot_full() {
+  mkdir -p "$SHOTS"
+  local f="$SHOTS/Screenshot_$(date +%Y-%m-%d_%H-%M-%S).png"
+  local mon
+  mon=$(hyprctl monitors -j 2>/dev/null | python3 -c 'import json,sys
+m=[x for x in json.load(sys.stdin) if x.get("focused")]
+print(m[0]["name"] if m else "")' 2>/dev/null)
+  if [ -n "$mon" ]; then grim -o "$mon" "$f" || { notify dialog-error "Screenshot failed" "grim failed"; exit 1; }
+  else grim "$f" || { notify dialog-error "Screenshot failed" "grim failed"; exit 1; }; fi
+  wl-copy --type image/png < "$f"
+  notify "$f" "Screenshot taken" "Saved to ${f/#$HOME/~} and copied to clipboard"
+}
+
+shot_region() {
+  local geo
+  geo=$(slurp -d -b "#00000066" -c "#ffb4abff" -s "#ffb4ab33" 2>/dev/null) || exit 0
+  [ -n "$geo" ] || exit 0
+  mkdir -p "$SHOTS"
+  local f="$SHOTS/Screenshot_$(date +%Y-%m-%d_%H-%M-%S).png"
+  grim -g "$geo" "$f" || { notify dialog-error "Screenshot failed" "grim failed"; exit 1; }
+  wl-copy --type image/png < "$f"
+  notify "$f" "Screenshot taken" "Saved to ${f/#$HOME/~} and copied to clipboard"
+}
+
+rec_start() { # args: extra caelestia record args
+  if recording; then notify media-record "Already recording" "Stop the current recording first"; exit 0; fi
+  mkdir -p "$HOME/Videos/Recordings"
+  exec caelestia record "$@"
+}
+
+case "${1:-}" in
+  screenshot)            shot_full ;;
+  screenshot-region)     shot_region ;;
+  record)                rec_start ;;
+  record-region)         rec_start -r ;;
+  record-audio)          rec_start -s ;;
+  record-region-audio)   rec_start -sr ;;
+  stop)                  if recording; then caelestia record; else notify media-record "Not recording" "Nothing to stop"; fi ;;
+  status)                if recording; then echo recording; else echo idle; fi ;;
+  *) sed -n '2,12p' "$0"; exit 1 ;;
+esac

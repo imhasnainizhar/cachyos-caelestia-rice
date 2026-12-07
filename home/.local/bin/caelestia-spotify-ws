@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Start Spotify on workspace 3 without stealing the current view.
+set -euo pipefail
+
+stay=$(hyprctl activeworkspace 2>/dev/null | awk '/^workspace / { print $2; exit }')
+stay=${stay:-1}
+
+if ! pgrep -f "^/opt/spotify/spotify" >/dev/null 2>&1; then
+  if [[ ! -x /usr/bin/spotify ]]; then
+    exit 0
+  fi
+  # Tiny delay on session start so rules are in place
+  if [[ "${1:-}" == "--autostart" ]]; then
+    sleep 1
+  fi
+  setsid -f /usr/bin/spotify --remote-debugging-port=9222 >/dev/null 2>&1
+fi
+
+if [[ "$stay" != "3" ]]; then
+  "$HOME/.local/bin/caelestia-spotify-stay" "$stay" &
+fi

@@ -1,0 +1,43 @@
+# Managed by login-theme-sync (wallpaper + colours follow the desktop). Backup: greeter.toml.pre-rice
+
+[appearance]
+scheme = "Synced"
+theme_mode = "dark"
+
+[appearance.palette]
+primary = "#815621"
+on_primary = "#fff7f3"
+secondary = "#725b42"
+on_secondary = "#fff7f3"
+tertiary = "#5f622e"
+on_tertiary = "#fafeba"
+error = "#a73b21"
+on_error = "#fff7f6"
+surface = "#fbebde"
+on_surface = "#3b3026"
+surface_variant = "#f2dfcf"
+on_surface_variant = "#6a5d50"
+outline = "#87786b"
+shadow = "#000000"
+hover = "#ffc484"
+on_hover = "#643d08"
+
+[appearance.wallpaper]
+path = "/var/lib/noctalia-greeter/wallpaper.jpg"
+fill_mode = "crop"
+blur = 0.35
+tint = 0.2
+
+[auth]
+allow_empty_password = true
+
+[session]
+default = "Hyprland (uwsm-managed)"
+
+[clock]
+enabled = true
+position = "above-panel"
+time_format = "{:%I:%M %p}"
+date_format = "%A, %d %B"
+time_font_size = 72
+date_font_size = 18

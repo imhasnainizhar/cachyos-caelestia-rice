@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Called by the (patched) Caelestia lock screen: caelestia-lock-hook lock|unlock
+# The flag stores the Hyprland instance so caelestia-shell-guard can re-lock after a shell crash.
+state="$HOME/.local/state/rice"; mkdir -p "$state"
+case "$1" in
+  lock)   printf '%s' "${HYPRLAND_INSTANCE_SIGNATURE:-}" > "$state/locked" ;;
+  unlock) rm -f "$state/locked" ;;
+esac
+"$HOME/.local/bin/live-wallpaper" sync >/dev/null 2>&1 &
+"$HOME/.local/bin/desktop-sounds" play "$1" >/dev/null 2>&1 &
+wait

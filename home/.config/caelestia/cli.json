@@ -1,0 +1,14 @@
+{
+    "theme": {
+        "iconTheme": "Papirus-Dark",
+        "postHook": "$HOME/.local/bin/caelestia-apps-sync",
+        "enableChromium": false
+    },
+    "toggles": {
+        "music": {
+            "spotify": {
+                "move": false
+            }
+        }
+    }
+}

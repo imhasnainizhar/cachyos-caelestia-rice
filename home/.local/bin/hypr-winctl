@@ -1,0 +1,21 @@
+#!/bin/sh
+# Small CLI for the window features in ~/.config/caelestia/hypr-windows.lua
+#   hypr-winctl minimize [0xADDR]      move to special:minimized, tag minimized-from-<ws>
+#   hypr-winctl restore [0xADDR] [--no-focus]   (no address = last minimized)
+#   hypr-winctl maximize [0xADDR]      maximize / restore (keeps the title bar on floating windows)
+#   hypr-winctl snap FX FY FW FH [0xADDR]   e.g. snap 0 0 0.5 1  (left half)
+#   hypr-winctl float-ws [WSID]        toggle floating mode for a workspace
+#   hypr-winctl status                 list floating workspaces
+q() { [ -n "$1" ] && printf '"%s"' "$1" || printf 'nil'; }
+case "$1" in
+  minimize) hyprctl eval "HF.minimize($(q "$2"))" ;;
+  restore)
+    nf=false; a=""
+    for x in "$2" "$3"; do [ "$x" = "--no-focus" ] && nf=true || { [ -n "$x" ] && a="$x"; }; done
+    hyprctl eval "HF.restore($(q "$a"), $nf)" ;;
+  maximize) hyprctl eval "HF.toggle_max($(q "$2"))" ;;
+  snap) hyprctl eval "HF.snap($(q "$6"), $2, $3, $4, $5)" ;;
+  float-ws) hyprctl eval "HF.toggle_floating_ws(${2:-nil})" ;;
+  status) cat "$HOME/.local/state/caelestia/floating-workspaces" 2>/dev/null ;;
+  *) sed -n '2,8p' "$0"; exit 1 ;;
+esac

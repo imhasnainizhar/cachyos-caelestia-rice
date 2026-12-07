@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""live-wallpaper  on | off | toggle | next | status | sync | restore
+
+Animated wallpaper with mpvpaper (videos in ~/Videos/live-wallpapers).
+Keybind: Super+Alt+W toggles it. Default is OFF.
+While on: Caelestia's own wallpaper is hidden (desktop clock + bar stay),
+wallpaper rotation is paused, and the video pauses whenever a window is
+fullscreen or the screen is locked.
+"""
+import json, os, socket, subprocess, sys, time
+from pathlib import Path
+
+HOME = Path.home()
+VIDS = HOME / "Videos/live-wallpapers"
+STATE = HOME / ".local/state/rice"
+FLAG = STATE / "live-on"
+CUR = STATE / "live-current"
+SHELL_JSON = HOME / ".config/caelestia/shell.json"
+RUN = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
+SOCK = RUN / "mpvpaper.sock"
+OUTPUT = "*"  # all monitors
+
+
+def env():
+    e = dict(os.environ)
+    e.setdefault("XDG_RUNTIME_DIR", str(RUN))
+    if not e.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        try:
+            e["HYPRLAND_INSTANCE_SIGNATURE"] = max((RUN / "hypr").iterdir(), key=lambda p: p.stat().st_mtime).name
+        except Exception:
+            pass
+    e.setdefault("WAYLAND_DISPLAY", "wayland-1")
+    return e
+
+
+def out(cmd):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, env=env(), timeout=10).stdout.strip()
+    except Exception:
+        return ""
+
+
+def videos():
+    return sorted(p for p in VIDS.glob("*") if p.suffix.lower() in {".mp4", ".mkv", ".webm"})
+
+
+def running():
+    return subprocess.run(["pgrep", "-x", "mpvpaper"], capture_output=True).returncode == 0
+
+
+def set_caelestia_wallpaper(enabled: bool):
+    try:
+        data = json.loads(SHELL_JSON.read_text())
+    except Exception:
+        return
+    bg = data.setdefault("background", {})
+    if bg.get("wallpaperEnabled", True) == enabled:
+        return
+    bg["wallpaperEnabled"] = enabled
+    tmp = SHELL_JSON.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(data, indent=4) + "\n")
+    tmp.replace(SHELL_JSON)
+
+
+def mpv(cmd):
+    try:
+        s = socket.socket(socket.AF_UNIX)
+        s.settimeout(1)
+        s.connect(str(SOCK))
+        s.sendall((json.dumps({"command": cmd}) + "\n").encode())
+        s.close()
+        return True
+    except Exception:
+        return False
+
+
+def fullscreen_now():
+    try:
+        mons = json.loads(out(["hyprctl", "monitors", "-j"]) or "[]")
+        wss = {w["id"]: w for w in json.loads(out(["hyprctl", "workspaces", "-j"]) or "[]")}
+        return any(wss.get(m["activeWorkspace"]["id"], {}).get("hasfullscreen") for m in mons)
+    except Exception:
+        return False
+
+
+def start(video: Path):
+    subprocess.run(["pkill", "-x", "mpvpaper"])
+    time.sleep(0.3)
+    opts = " ".join([
+        "no-audio", "loop-file=inf", "hwdec=auto-safe", "profile=fast",
+        "panscan=1.0", "osc=no", "osd-level=0", "keep-open=yes",
+        "vd-lavc-threads=2", f"input-ipc-server={SOCK}",
+    ])
+    subprocess.Popen(["mpvpaper", "-p", "-o", opts, OUTPUT, str(video)], env=env(),
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    CUR.write_text(str(video))
+
+
+def on(video=None):
+    vids = videos()
+    if not vids:
+        print("no videos in", VIDS); return
+    if video is None:
+        last = CUR.read_text().strip() if CUR.exists() else ""
+        video = Path(last) if last and Path(last).exists() else vids[0]
+    FLAG.touch()
+    start(video)
+    time.sleep(0.6)
+    set_caelestia_wallpaper(False)  # its layer moves to "bottom" + transparent, clock stays on top
+    time.sleep(0.5)
+    sync()
+    print("live wallpaper ON:", video.name)
+
+
+def off():
+    FLAG.unlink(missing_ok=True)
+    set_caelestia_wallpaper(True)
+    time.sleep(0.4)
+    subprocess.run(["pkill", "-x", "mpvpaper"])
+    print("live wallpaper OFF (static wallpaper + rotation back)")
+
+
+def sync():
+    """Pause when fullscreen / locked, resume otherwise."""
+    if not running():
+        return
+    pause = (STATE / "locked").exists() or fullscreen_now()
+    mpv(["set_property", "pause", pause])
+
+
+def main():
+    STATE.mkdir(parents=True, exist_ok=True)
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "toggle"
+    if cmd == "on":
+        on()
+    elif cmd == "off":
+        off()
+    elif cmd == "toggle":
+        off() if FLAG.exists() else on()
+    elif cmd == "next":
+        vids = videos()
+        if not vids:
+            return
+        last = CUR.read_text().strip() if CUR.exists() else ""
+        idx = next((i for i, v in enumerate(vids) if str(v) == last), -1)
+        on(vids[(idx + 1) % len(vids)])
+    elif cmd == "sync":
+        sync()
+    elif cmd == "restore":  # at login: make state consistent
+        if FLAG.exists():
+            on()
+        else:
+            set_caelestia_wallpaper(True)
+    elif cmd == "status":
+        print("live wallpaper:", "ON" if FLAG.exists() else "off", "| mpvpaper running:", running())
+        print("video:", CUR.read_text().strip() if CUR.exists() else "-")
+    else:
+        print(__doc__)
+
+
+if __name__ == "__main__":
+    main()

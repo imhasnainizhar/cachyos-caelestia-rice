@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# desktop-sounds on | off | status | play <notify|lock|unlock> | test
+# Subtle notification + lock/unlock sounds. Volume: edit VOL below.
+VOL=0.35
+SND="$HOME/.local/share/sounds/rice"
+OFF="$HOME/.local/state/rice/sounds-off"
+mkdir -p "$(dirname "$OFF")"
+case "${1:-status}" in
+  on)  rm -f "$OFF"; systemctl --user enable --now notify-sound.service; echo "desktop sounds ON" ;;
+  off) touch "$OFF"; systemctl --user disable --now notify-sound.service; echo "desktop sounds OFF" ;;
+  status) [ -f "$OFF" ] && echo "desktop sounds: OFF" || echo "desktop sounds: ON" ;;
+  play)
+    [ -f "$OFF" ] && exit 0
+    f="$SND/$2.wav"; [ -f "$f" ] || exit 0
+    exec pw-play --volume "$VOL" "$f" ;;
+  test) for s in notify lock unlock; do echo "$s"; pw-play --volume "$VOL" "$SND/$s.wav"; sleep 0.4; done ;;
+  *) sed -n 2,3p "$0" ;;
+esac

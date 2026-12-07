@@ -1,0 +1,7 @@
+Overview 1.0 Overview.qml
+OverviewWidget 1.0 OverviewWidget.qml
+OverviewWindow 1.0 OverviewWindow.qml
+WorkspaceStrip 1.0 WorkspaceStrip.qml
+ScrollingOverviewWidget 1.0 ScrollingOverviewWidget.qml
+WindowGrid 1.0 WindowGrid.qml
+SpacesRow 1.0 SpacesRow.qml

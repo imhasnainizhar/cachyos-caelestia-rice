@@ -1,0 +1,15 @@
+*.bak*
+*.log
+*.tmp
+*.swp
+*~
+__pycache__/
+node_modules/
+.cache/
+*.env
+.env*
+*.pem
+id_rsa*
+id_ed25519*
+*.key
+*.backup/

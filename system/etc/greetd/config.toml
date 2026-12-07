@@ -1,0 +1,6 @@
+[terminal]
+vt = 1
+
+[default_session]
+command = "env LC_TIME=en_US.UTF-8 /usr/bin/noctalia-greeter-session"
+user = "greeter"

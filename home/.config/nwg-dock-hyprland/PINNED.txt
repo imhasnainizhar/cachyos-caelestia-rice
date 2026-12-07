@@ -1,0 +1,29 @@
+How to change pinned dock apps
+================================
+The pin list lives at:
+
+  ~/.cache/nwg-dock-pinned
+
+Put one entry per line. Each entry must match the app window class
+(the same name as the .desktop file without .desktop, in most cases).
+
+Current pins:
+  kitty
+  thunar
+  brave-browser
+  com.anthropic.Claude
+  ONLYOFFICE
+  VSCodium
+  discord
+  spotify
+  grok-bot
+
+After editing the file, restart the dock:
+
+  ~/.local/bin/caelestia-dock --restart
+
+You can also right-click a running app icon on the dock and choose Pin/Unpin.
+
+Style is generated from the Caelestia colour scheme into:
+  ~/.config/nwg-dock-hyprland/style.css
+Do not edit style.css by hand if you want it to stay in sync with the theme.

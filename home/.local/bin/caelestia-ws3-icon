@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""Re-apply Hasnain's Caelestia shell tweaks (run after a caelestia-shell update).
+
+Copies the packaged shell (/etc/xdg/quickshell/caelestia) to
+~/.config/quickshell/caelestia (quickshell prefers it over /etc/xdg) and patches:
+  1. Workspace 3 in the bar shows a Spotify glyph (Nerd Font U+F1BC)
+     instead of the shape + app icon.
+  2. Lock screen calls ~/.local/bin/caelestia-lock-hook lock|unlock
+     (lock/unlock sounds, pauses the live wallpaper).
+Usage:  caelestia-ws3-icon            (re-apply + restart shell)
+        caelestia-ws3-icon --remove   (go back to the stock shell)
+"""
+import os, shutil, subprocess, sys
+
+SRC = "/etc/xdg/quickshell/caelestia"
+DST = os.path.expanduser("~/.config/quickshell/caelestia")
+WS = "modules/bar/components/workspaces/Workspace.qml"
+LOCK = "modules/lock/Lock.qml"
+
+
+def restart():
+    if "--no-restart" in sys.argv:
+        return
+    subprocess.run(["pkill", "-x", "qs"])
+    subprocess.Popen(["caelestia", "shell", "-d"], start_new_session=True,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+if "--remove" in sys.argv:
+    shutil.rmtree(DST, ignore_errors=True)
+    print("removed", DST)
+    restart()
+    sys.exit(0)
+
+shutil.rmtree(DST, ignore_errors=True)
+os.makedirs(os.path.dirname(DST), exist_ok=True)
+shutil.copytree(SRC, DST, symlinks=True)
+
+# --- 1. workspace 3 Spotify glyph ---
+p = os.path.join(DST, WS)
+s = open(p).read()
+COMP = """    Component {
+        id: spotifyComponent
+
+        Item {
+            implicitWidth: Tokens.sizes.bar.innerWidth - Tokens.padding.small
+            implicitHeight: Tokens.sizes.bar.innerWidth - Tokens.padding.small
+
+            Text {
+                anchors.centerIn: parent
+                text: "\\uf1bc"
+                color: root.fgColour
+                font.family: "JetBrainsMono Nerd Font"
+                font.pixelSize: Math.round(parent.implicitHeight * 0.62)
+
+                Behavior on color {
+                    CAnim {}
+                }
+            }
+        }
+    }
+
+    ColumnLayout {
+        id: layout
+"""
+assert "ColumnLayout {\n        id: layout\n" in s
+s = s.replace("    ColumnLayout {\n        id: layout\n", COMP, 1)
+old = "            sourceComponent: {\n                if (root.displayType === BarWorkspaceDisplay.Icons)"
+assert old in s
+s = s.replace(old, "            sourceComponent: {\n                if (root.ws === 3)\n                    return spotifyComponent;\n                if (root.displayType === BarWorkspaceDisplay.Icons)", 1)
+old = "readonly property bool hasWindows: isOccupied && showWindows"
+assert old in s
+s = s.replace(old, "readonly property bool hasWindows: ws !== 3 && isOccupied && showWindows", 1)
+old = "active: root.showWindows && Config.bar.workspaces.maxWindowIcons > 0"
+assert old in s
+s = s.replace(old, "active: root.ws !== 3 && root.showWindows && Config.bar.workspaces.maxWindowIcons > 0", 1)
+open(p, "w").write(s)
+print("patched", WS)
+
+# --- 2. lock hook ---
+p = os.path.join(DST, LOCK)
+s = open(p).read()
+old = "    WlSessionLock {\n        id: lock\n\n        signal unlock\n"
+if old in s:
+    s = s.replace(old, old + """
+        onLockedChanged: Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/caelestia-lock-hook", locked ? "lock" : "unlock"])
+""", 1)
+    open(p, "w").write(s)
+    print("patched", LOCK)
+else:
+    print("WARNING: lock hook not applied (Lock.qml changed upstream)")
+
+restart()

@@ -1,0 +1,1 @@
+thehasnainizhar ALL=(root) NOPASSWD: /usr/bin/tee /etc/brave/policies/managed/caelestia.json, /usr/bin/mkdir -p /etc/brave/policies/managed

@@ -1,0 +1,17 @@
+[Unit]
+Description=Caelestia per-workspace dock (Quickshell, ~/.config/quickshell/dock)
+PartOf=graphical-session.target
+After=graphical-session.target caelestia-shell.service
+
+[Service]
+Type=simple
+Environment=QS_ICON_THEME=Papirus-Dark
+ExecStartPre=/bin/sleep 1
+ExecStart=/usr/bin/qs -c dock -n
+# Apps launched from the dock must survive a dock restart.
+KillMode=process
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

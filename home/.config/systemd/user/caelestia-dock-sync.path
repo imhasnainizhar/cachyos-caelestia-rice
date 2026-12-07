@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch the Caelestia scheme file for dock CSS updates
+
+[Path]
+PathChanged=%h/.local/state/caelestia/scheme.json
+Unit=caelestia-dock-sync.service
+
+[Install]
+WantedBy=default.target

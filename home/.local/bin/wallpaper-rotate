@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""wallpaper-rotate  on | off | now | status | tick | interval <30s|5min|30min|1h>
+
+Rotates the Caelestia wallpaper to a random Call of Duty image every 30 min
+(user systemd timer wallpaper-rotate.timer). Uses `caelestia wallpaper -f`
+so the dynamic colour scheme, kitty, dock etc. follow along.
+Skips while a window is fullscreen, the screen is locked, or the live
+wallpaper is on.
+"""
+import json, os, random, subprocess, sys
+from pathlib import Path
+
+HOME = Path.home()
+DIR = HOME / "Pictures/Wallpapers/call-of-duty"
+STATE = HOME / ".local/state/rice"
+TIMER = "wallpaper-rotate.timer"
+EXTS = {".jpg", ".jpeg", ".png", ".webp"}
+
+
+def env():
+    e = dict(os.environ)
+    run = e.setdefault("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
+    if not e.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        try:
+            d = Path(run) / "hypr"
+            e["HYPRLAND_INSTANCE_SIGNATURE"] = max(d.iterdir(), key=lambda p: p.stat().st_mtime).name
+        except Exception:
+            pass
+    e.setdefault("WAYLAND_DISPLAY", "wayland-1")
+    return e
+
+
+def out(cmd):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, env=env(), timeout=10).stdout.strip()
+    except Exception:
+        return ""
+
+
+def fullscreen_now():
+    try:
+        mons = json.loads(out(["hyprctl", "monitors", "-j"]) or "[]")
+        wss = {w["id"]: w for w in json.loads(out(["hyprctl", "workspaces", "-j"]) or "[]")}
+        return any(wss.get(m["activeWorkspace"]["id"], {}).get("hasfullscreen") for m in mons)
+    except Exception:
+        return False
+
+
+def locked():
+    # Ask the shell first; the hook's state file is only a fallback (it can go stale after a crash).
+    r = out(["qs", "-c", "caelestia", "ipc", "call", "lock", "isLocked"])
+    if r in ("true", "false"):
+        if r == "false":
+            (STATE / "locked").unlink(missing_ok=True)
+        return r == "true"
+    try:
+        if subprocess.run(["pgrep", "-u", str(os.getuid()), "-x", "hyprlock"], capture_output=True).returncode == 0:
+            return True
+    except Exception:
+        pass
+    return (STATE / "locked").exists()
+
+
+def current():
+    for p in (HOME / ".local/state/caelestia/wallpaper/path.txt",):
+        if p.exists():
+            return p.read_text().strip()
+    return out(["qs", "-c", "caelestia", "ipc", "call", "wallpaper", "get"])
+
+
+def change(force=False):
+    if not force:
+        if (STATE / "live-on").exists():
+            print("live wallpaper is on - skipping"); return
+        if fullscreen_now():
+            print("fullscreen window - skipping"); return
+        if locked():
+            print("screen locked - skipping"); return
+    imgs = [p for p in DIR.iterdir() if p.suffix.lower() in EXTS]
+    cur = current()
+    choices = [p for p in imgs if str(p) != cur] or imgs
+    pick = random.choice(choices)
+    subprocess.run(["caelestia", "wallpaper", "-f", str(pick), "--no-smart"], env=env(), check=False)
+    print("wallpaper ->", pick.name)
+
+
+def sysd(*a):
+    subprocess.run(["systemctl", "--user", *a], check=False)
+
+
+def main():
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
+    if cmd == "tick":
+        change()
+    elif cmd == "now":
+        change(force=True)
+    elif cmd == "on":
+        sysd("enable", "--now", TIMER); print("wallpaper rotation ON")
+    elif cmd == "off":
+        sysd("disable", "--now", TIMER); print("wallpaper rotation OFF")
+    elif cmd == "interval":
+        iv = sys.argv[2] if len(sys.argv) > 2 else "30min"
+        d = HOME / ".config/systemd/user/wallpaper-rotate.timer.d"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "interval.conf").write_text(
+            f"[Timer]\nOnStartupSec=\nOnStartupSec={iv}\nOnUnitActiveSec=\nOnUnitActiveSec={iv}\nAccuracySec=1s\n")
+        sysd("daemon-reload"); sysd("restart", TIMER)
+        print("wallpaper rotation interval ->", iv)
+    elif cmd == "status":
+        active = subprocess.run(["systemctl", "--user", "is-active", TIMER], capture_output=True, text=True).stdout.strip()
+        print("rotation:", "ON" if active == "active" else "OFF")
+        print("live wallpaper:", "ON (rotation paused)" if (STATE / "live-on").exists() else "off")
+        print("current:", current())
+    else:
+        print(__doc__)
+
+
+if __name__ == "__main__":
+    STATE.mkdir(parents=True, exist_ok=True)
+    main()

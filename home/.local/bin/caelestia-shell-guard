@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# caelestia-shell-guard main|lkg <config-dir>
+# Started by caelestia-shell-run next to the shell. Waits for the shell to load, then:
+#  - resets the load-failure counter,
+#  - re-locks the screen if the session was locked when the previous shell died
+#    (Hyprland misc:allow_session_lock_restore lets the new lock take over),
+#  - (main only) after 20 s of healthy running, snapshots the config as last-known-good.
+set -u
+mode=$1 dir=$2
+st="$HOME/.local/state/caelestia"; flag="$HOME/.local/state/rice/locked"
+lkg="$HOME/.local/share/caelestia-lkg"
+if [ "$mode" = main ]; then tgt=(-c caelestia); else tgt=(-p "$dir"); fi
+ok=0
+for _ in $(seq 1 60); do
+  sleep 0.5
+  if /usr/bin/qs "${tgt[@]}" ipc call lock isLocked >/dev/null 2>&1; then ok=1; break; fi
+done
+[ "$ok" = 1 ] || exit 0
+[ "$mode" = main ] && { echo 0 > "$st/shell-fails"; touch -d '-1 second' "$st/shell-fails"; }
+
+if [ -f "$flag" ]; then
+  owner=$(cat "$flag" 2>/dev/null)
+  # Only re-lock inside the same Hyprland instance that was locked (not after a reboot).
+  if [ -n "$owner" ] && [ "$owner" = "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
+    if [ "$(/usr/bin/qs "${tgt[@]}" ipc call lock isLocked 2>/dev/null)" != true ]; then
+      echo "caelestia-shell-guard: session was locked when the shell died, re-locking" >&2
+      /usr/bin/qs "${tgt[@]}" ipc call lock lock
+    fi
+  else
+    rm -f "$flag"
+  fi
+fi
+
+if [ "$mode" = main ]; then
+  sleep 20
+  /usr/bin/qs -c caelestia ipc call lock isLocked >/dev/null 2>&1 || exit 0
+  mkdir -p "$lkg"
+  rsync -a --delete --exclude .git "$dir"/ "$lkg"/ && date '+%F %T' > "$st/lkg-saved-at"
+fi
