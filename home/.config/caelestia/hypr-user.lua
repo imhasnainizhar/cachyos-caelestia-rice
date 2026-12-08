@@ -349,3 +349,6 @@ end
 hl.window_rule({ name = "maxfs-nobar-csd-extra",
     match = { class = "(?i:^(spotify|equibop|discord|vesktop|legcord|armcord|org\\.gnome\\..*|org\\.kde\\..*|.*nautilus.*|code|cursor|codium|thunar|nemo|kitty-.*)$)" },
     ["hyprbars:no_bar"] = true })
+
+-- ===== Spaces stay alive while empty so 3-finger swipe can reach them (2026-12-08) =====
+pcall(dofile, os.getenv("HOME") .. "/.config/caelestia/hypr-spaces.lua")

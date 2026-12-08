@@ -1,0 +1,6 @@
+[Unit]
+Description=Sync persistent spaces when the overview changes them
+[Path]
+PathChanged=%h/.local/state/caelestia/spaces.json
+[Install]
+WantedBy=default.target
