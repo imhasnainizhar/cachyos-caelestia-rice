@@ -72,7 +72,10 @@ PanelWindow {
 
     function entryFor(appId) {
         if (!appId) return null;
-        return DesktopEntries.heuristicLookup(appId) || DesktopEntries.byId(appId) || null;
+        const lc = appId.toLowerCase();
+        return DesktopEntries.byId(appId)
+            || DesktopEntries.applications.values.find(e => (e.startupClass || "").toLowerCase() === lc)
+            || DesktopEntries.heuristicLookup(appId) || null;
     }
 
     // Open apps of this workspace (and windows minimized from it), grouped by app.
@@ -625,6 +628,21 @@ PanelWindow {
                     visible: !!(menu.app && menu.app.entry)
                     label: menu.app && menu.app.windows.length ? "New window" : "Open"
                     onActivated: win.launch(menu.app)
+                }
+                // App-provided actions from its .desktop file (e.g. Chrome/Brave "New Incognito Window").
+                Repeater {
+                    model: menu.app && menu.app.entry && menu.app.entry.actions ? menu.app.entry.actions : []
+                    MenuItem {
+                        required property var modelData
+                        visible: !!modelData && modelData.name !== "New Window"
+                        label: modelData ? modelData.name : ""
+                        onActivated: modelData.execute()
+                    }
+                }
+                Rectangle {
+                    visible: !!(menu.app && menu.app.entry && menu.app.entry.actions && menu.app.entry.actions.length)
+                    width: 170; height: 1; x: 10
+                    color: win.c("outlineVariant", 0.6)
                 }
                 MenuItem {
                     visible: !!(menu.app && menu.app.entry)
