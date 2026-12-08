@@ -33,8 +33,7 @@ Singleton {
     function shouldShowPopup(): bool {
         if (props.dnd || ShellState.anySidebarOpen())
             return false;
-        if (GlobalConfig.notifs.fullscreen === NotifsFullscreen.Off && hasFullscreen())
-            return false;
+        // Show popups over fullscreen/maximized apps too (2026-12-08)
         return true;
     }
 

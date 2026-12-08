@@ -22,6 +22,7 @@ CustomMouseArea {
     property bool dashboardShortcutActive
     property bool osdShortcutActive
     property bool utilitiesShortcutActive
+    property bool utilSidebarHover: false // notifications panel opened together with quick toggles
 
     function withinPanelHeight(panel: Item, x: real, y: real): bool {
         const panelY = root.borderThickness + panel.y;
@@ -86,8 +87,9 @@ CustomMouseArea {
             if (Config.bar.showOnHover)
                 bar.isHovered = false;
 
-            if (Config.sidebar.showOnHover)
+            if (Config.sidebar.showOnHover || root.utilSidebarHover)
                 screenState.sidebar = false;
+            root.utilSidebarHover = false;
         }
     }
 
@@ -227,7 +229,19 @@ CustomMouseArea {
         }
 
         // Show utilities on hover
-        const showUtilities = inBottomPanel(panels.utilities, x, y, true);
+        const inSidebarNow = inRightPanel(panels.sidebar, x, y);
+        const showUtilities = inBottomPanel(panels.utilities, x, y, true) || (utilSidebarHover && inSidebarNow);
+
+        // Bottom-right hover: open the notification panel above the quick toggles
+        if (showUtilities && !utilitiesShortcutActive) {
+            if (!screenState.sidebar) {
+                screenState.sidebar = true;
+                utilSidebarHover = true;
+            }
+        } else if (utilSidebarHover && !inSidebarNow) {
+            screenState.sidebar = false;
+            utilSidebarHover = false;
+        }
 
         // Always update visibility based on hover if not in shortcut mode
         if (!utilitiesShortcutActive) {
