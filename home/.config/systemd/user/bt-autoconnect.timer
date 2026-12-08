@@ -1,0 +1,8 @@
+[Unit]
+Description=Try reconnecting paired Bluetooth devices every 30s
+[Timer]
+OnStartupSec=5
+OnUnitActiveSec=30
+AccuracySec=5
+[Install]
+WantedBy=timers.target

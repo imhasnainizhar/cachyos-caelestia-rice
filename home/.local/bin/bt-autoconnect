@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Connect every paired+trusted Bluetooth device that is not connected yet.
+bluetoothctl power on >/dev/null 2>&1
+for mac in $(bluetoothctl devices Paired | awk "{print \$2}"); do
+  info=$(bluetoothctl info "$mac")
+  grep -q "Trusted: yes" <<<"$info" || bluetoothctl trust "$mac" >/dev/null 2>&1
+  grep -q "Connected: yes" <<<"$info" || timeout 8 bluetoothctl connect "$mac" >/dev/null 2>&1
+done
+exit 0

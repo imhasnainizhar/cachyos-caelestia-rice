@@ -93,6 +93,6 @@ run("SUPER + CTRL + ALT + B", [[notify-send -u low "Battery $(cat /sys/class/pow
 run("ALT + XF86AudioRaiseVolume",  "wpctl set-mute @DEFAULT_AUDIO_SINK@ 0; wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 1%+", repeat_locked)
 run("ALT + XF86AudioLowerVolume",  "wpctl set-volume @DEFAULT_AUDIO_SINK@ 1%-", repeat_locked)
 run("ALT + XF86MonBrightnessUp",   "brightnessctl set +1%", repeat_locked)
-run("ALT + XF86MonBrightnessDown", "brightnessctl set 1%-", repeat_locked)
+run("ALT + XF86MonBrightnessDown", "brightnessctl -n5% set 1%-", repeat_locked)
 run("SHIFT + XF86MonBrightnessUp",   "brightnessctl set 100%", locked)
-run("SHIFT + XF86MonBrightnessDown", "brightnessctl set 1%", locked)
+run("SHIFT + XF86MonBrightnessDown", "brightnessctl set 5%", locked)

@@ -1,53 +1,54 @@
 {
-  "appearance": {
-    "font": {
-      "body": {
-        "family": "Inter"
-      },
-      "clock": "Inter",
-      "headline": {
-        "family": "Inter"
-      },
-      "icon": {
-        "family": "Material Symbols Rounded"
-      },
-      "label": {
-        "family": "Inter"
-      },
-      "mono": {
-        "family": "JetBrainsMono Nerd Font"
-      },
-      "title": {
-        "family": "Inter"
-      },
-      "workspaces": "Inter"
+    "appearance": {
+        "font": {
+            "body": {
+                "family": "Inter"
+            },
+            "clock": "Inter",
+            "headline": {
+                "family": "Inter"
+            },
+            "icon": {
+                "family": "Material Symbols Rounded"
+            },
+            "label": {
+                "family": "Inter"
+            },
+            "mono": {
+                "family": "JetBrainsMono Nerd Font"
+            },
+            "title": {
+                "family": "Inter"
+            },
+            "workspaces": "Inter"
+        },
+        "transparency": {
+            "enabled": true
+        }
     },
-    "transparency": {
-      "enabled": true
+    "bar": {
+        "workspaces": {
+            "shown": 2
+        }
+    },
+    "general": {
+        "apps": {
+            "explorer": [
+                "thunar"
+            ],
+            "terminal": [
+                "kitty"
+            ]
+        },
+        "showOverFullscreen": true
+    },
+    "paths": {
+        "wallpaperDir": "~/Pictures/Wallpapers"
+    },
+    "services": {
+        "clockFormat": "TwelveHour",
+        "defaultPlayer": "Spotify",
+        "weatherLocation": "32.0836,72.6711",
+        "weatherUnits": "Celsius"
     }
-  },
-  "bar": {
-    "workspaces": {
-      "shown": 2
-    }
-  },
-  "general": {
-    "apps": {
-      "explorer": [
-        "thunar"
-      ],
-      "terminal": [
-        "kitty"
-      ]
-    }
-  },
-  "paths": {
-    "wallpaperDir": "~/Pictures/Wallpapers"
-  },
-  "services": {
-    "clockFormat": "TwelveHour",
-    "defaultPlayer": "Spotify",
-    "weatherLocation": "32.0836,72.6711",
-    "weatherUnits": "Celsius"
-  }
 }

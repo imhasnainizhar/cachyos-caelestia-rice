@@ -1,0 +1,5 @@
+[Unit]
+Description=Reconnect paired Bluetooth devices (earphones etc.)
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/bt-autoconnect

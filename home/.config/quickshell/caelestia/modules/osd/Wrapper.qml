@@ -60,12 +60,12 @@ Item {
         }
 
         function onSourceMutedChanged(): void {
-            root.show();
+            // no OSD for mic
             root.sourceMuted = Audio.sourceMuted;
         }
 
         function onSourceVolumeChanged(): void {
-            root.show();
+            // no OSD for mic
             root.sourceVolume = Audio.sourceVolume;
         }
 
