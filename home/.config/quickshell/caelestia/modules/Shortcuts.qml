@@ -10,7 +10,8 @@ Scope {
     id: root
 
     property bool launcherInterrupted
-    readonly property bool hasFullscreen: Hypr.focusedWorkspace?.toplevels.values.some(t => t.lastIpcObject.fullscreen > 1) ?? false
+    // maximized apps (client fullscreen state 1) don't block drawers, only real fullscreen does (Grok Bot 2026-12-14)
+    readonly property bool hasFullscreen: Hypr.focusedWorkspace?.toplevels.values.some(t => t.lastIpcObject.fullscreen > 1 && (t.lastIpcObject.fullscreenClient ?? 0) !== 1) ?? false
 
     // qmllint disable unresolved-type
     CustomShortcut {

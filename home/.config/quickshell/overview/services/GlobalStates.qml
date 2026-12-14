@@ -15,6 +15,7 @@ Singleton {
     property bool overviewSuperHeld: true
     // Workspace currently highlighted by keyboard selection (Tab/arrows); -1 = follow active workspace
     property int overviewSelectedWorkspaceId: -1
+    onOverviewOpenChanged: if (!overviewOpen) cancelDrag()
 
     // ===================== Spaces (Grok Bot 2026-12-08) =====================
     // Spaces = Hyprland workspaces 1..N. N (spaceCount) and the hidden list are
@@ -61,9 +62,97 @@ Singleton {
         return vis.concat(mins);
     }
     function appsLabel(n) { return n + (n === 1 ? " app" : " apps"); }
-    function isHidden(id) { return hiddenSpaces.indexOf(id) >= 0; }
+
+    // ===== Ctrl+H preview mode (Grok Bot 2026-12-14) =====
+    // previewsHidden = true: every space slate and the apps box show app ICONS only (no live
+    // previews). false: live window previews. One global switch, persisted in spaces.json.
+    property bool previewsHidden: false
+    function togglePreviews() { previewsHidden = !previewsHidden; save(); }
+    function isHidden(id) { return previewsHidden; }
+
+    // ===== Drag & drop (Grok Bot 2026-12-14) =====
+    // kind "window": an app tile from the apps box (or a slate preview) dragged onto a space slate
+    //                -> the window moves there (the "+" tile makes a new space).
+    // kind "space":  a space slate dragged onto another slate -> spaces are re-ordered
+    //                (all windows of every affected space move to their new number).
+    property var spacesRow: null          // SpacesRow item, for hit-testing
+    property bool dragActive: false
+    property string dragKind: ""
+    property string dragAddress: ""
+    property int dragSpace: -1
+    property real dragX: 0                 // scene (window) coordinates
+    property real dragY: 0
+    property int dragTarget: -1
+    property string dragIcon: ""
+    property string dragLabel: ""
+    function beginDrag(kind, address, space, icon, label) {
+        dragKind = kind; dragAddress = address || ""; dragSpace = space; dragIcon = icon || ""; dragLabel = label || "";
+        dragTarget = -1; dragActive = true;
+    }
+    function updateDrag(sx, sy) {
+        dragX = sx; dragY = sy;
+        const t = spacesRow ? spacesRow.spaceAt(sx, sy, dragKind === "window") : -1;
+        dragTarget = (dragKind === "space" && t === dragSpace) ? -1 : t;
+    }
+    function cancelDrag() { dragActive = false; dragKind = ""; dragTarget = -1; }
+    function endDrag() {
+        const kind = dragKind, t = dragTarget, a = dragAddress, from = dragSpace;
+        cancelDrag();
+        if (t < 1) return false;
+        if (kind === "window") { moveWindowTo(a, t); return true; }
+        if (kind === "space") { reorderSpace(from, t); return true; }
+        return false;
+    }
+    function winByAddress(a) { return (HyprlandData.windowList ?? []).find(w => w.address === a); }
+    function minTagOf(w) {
+        for (const t of (w?.tags ?? [])) { const m = /^(minimized-from-(-?\d+))/.exec(String(t)); if (m) return m[1]; }
+        return "";
+    }
+    // move one window to space t (minimized windows stay minimized, they just belong to t now)
+    function moveWindowRaw(w, t) {
+        const sel = "window = 'address:" + w.address + "'";
+        if ((w.workspace?.name ?? "") === "special:minimized") {
+            const old = minTagOf(w);
+            if (old) Hyprland.dispatch("hl.dsp.window.tag({ tag = '-" + old + "', " + sel + " })");
+            Hyprland.dispatch("hl.dsp.window.tag({ tag = '+minimized-from-" + t + "', " + sel + " })");
+        } else {
+            Hyprland.dispatch("hl.dsp.window.move({ workspace = '" + t + "', follow = false, " + sel + " })");
+        }
+    }
+    function moveWindowTo(address, t) {
+        const w = winByAddress(address);
+        if (!w) return;
+        if (t > spaceIds.length) { spaceCount = t; save(); }
+        const cur = (w.workspace?.name ?? "") === "special:minimized" ? minOrigin(w) : (w.workspace?.id ?? -1);
+        if (cur === t) return;
+        moveWindowRaw(w, t);
+        refreshTimer.restart();
+    }
+    // drag space "from" onto slot "to": like re-ordering a list (from is taken out and inserted at to)
+    function reorderSpace(from, to) {
+        const ids = spaceIds.slice();
+        if (from < 1 || to < 1 || from === to || to > ids.length) return;
+        const order = ids.slice();
+        order.splice(order.indexOf(from), 1);
+        order.splice(ids.indexOf(to), 0, from);
+        // snapshot first, then move: newSpace(order[i]) = i + 1
+        const moves = [];
+        for (let i = 0; i < order.length; i++) {
+            const oldId = order[i], newId = i + 1;
+            if (oldId === newId) continue;
+            for (const e of windowsOf(oldId)) moves.push({ w: e.w, t: newId });
+        }
+        const active = activeSpace;
+        const newActive = order.indexOf(active) + 1;
+        for (const m of moves) moveWindowRaw(m.w, m.t);
+        overviewSelectedWorkspaceId = -1;
+        if (newActive >= 1 && newActive !== active) focusSpace(newActive);
+        refreshTimer.restart();
+    }
+    Timer { id: refreshTimer; interval: 250; onTriggered: HyprlandData.updateWindowList() }
 
     function toggleHidden(id) {
+        togglePreviews(); return;   // Ctrl+H is a global preview switch now (2026-12-14)
         if (id < 1) return;
         const h = hiddenSpaces.slice();
         const i = h.indexOf(id);
@@ -135,7 +224,7 @@ Singleton {
     }
 
     function save() {
-        stateFile.setText(JSON.stringify({ count: spaceCount, hidden: hiddenSpaces }) + "\n");
+        stateFile.setText(JSON.stringify({ count: spaceCount, hidden: hiddenSpaces, previewsHidden: previewsHidden }) + "\n");
         barSyncTimer.restart();
     }
     FileView {
@@ -147,6 +236,7 @@ Singleton {
                 const j = JSON.parse(text());
                 root.spaceCount = Math.max(1, j.count ?? 3);
                 root.hiddenSpaces = j.hidden ?? [];
+                root.previewsHidden = j.previewsHidden ?? false;
             } catch (e) {}
         }
     }

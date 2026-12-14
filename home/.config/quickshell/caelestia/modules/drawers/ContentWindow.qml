@@ -23,24 +23,31 @@ StyledWindow {
 
     readonly property HyprlandMonitor monitor: Hypr.monitorFor(screen)
     readonly property bool hasSpecialWorkspace: (monitor?.lastIpcObject.specialWorkspace?.name.length ?? 0) > 0
-    readonly property bool hasFullscreenOnNormalWs: monitor?.activeWorkspace?.toplevels.values.some(t => t.lastIpcObject.fullscreen > 1) ?? false
-    readonly property bool hasFullscreen: {
+    // Grok Bot 2026-12-14: a MAXIMIZED app (hypr-user.lua promotes maximize to internal
+    // fullscreen 2 with client state 1) is not "real" fullscreen: panels can still be opened
+    // over it, drawn flush/square (flatMode). Real fullscreen (F11, games: client 2) keeps the
+    // old behaviour (drawers blocked).
+    function isRealFs(t): bool { const o = t.lastIpcObject; return (o.fullscreen ?? 0) > 1 && (o.fullscreenClient ?? 0) !== 1; }
+    function isMaxFs(t): bool { const o = t.lastIpcObject; return (o.fullscreen ?? 0) > 0 && !isRealFs(t); }
+    readonly property var activeToplevels: {
         if (hasSpecialWorkspace) {
             const specialName = monitor?.lastIpcObject.specialWorkspace?.name;
-            if (!specialName)
-                return false;
             const specialWs = Hypr.workspaces.values.find(ws => ws.name === specialName);
-            return specialWs?.toplevels.values.some(t => t.lastIpcObject.fullscreen > 1) ?? false;
+            return specialWs?.toplevels.values ?? [];
         }
-        return hasFullscreenOnNormalWs;
+        return monitor?.activeWorkspace?.toplevels.values ?? [];
     }
+    readonly property bool hasFullscreenOnNormalWs: monitor?.activeWorkspace?.toplevels.values.some(t => root.isRealFs(t)) ?? false
+    readonly property bool hasFullscreen: activeToplevels.some(t => root.isRealFs(t))
+    readonly property bool hasMaximized: !hasFullscreen && activeToplevels.some(t => root.isMaxFs(t))
+    readonly property bool flatMode: hasFullscreen || hasMaximized
 
-    property real fsTransitionProg: hasFullscreen ? 1 : 0
+    property real fsTransitionProg: flatMode ? 1 : 0
     readonly property real sdfBorderOffset: 2 * fsTransitionProg // SDFs joins are not exact, so offset by 2px to ensure nothing shows
     readonly property real borderThickness: contentItem.Config.border.thickness * (1 - fsTransitionProg)
     readonly property real borderRounding: contentItem.Config.border.rounding * (1 - fsTransitionProg)
     readonly property real shadowOpacity: 0.7 * (1 - fsTransitionProg)
-    readonly property real borderLayoutThickness: hasFullscreen ? 0 : contentItem.Config.border.thickness
+    readonly property real borderLayoutThickness: flatMode ? 0 : contentItem.Config.border.thickness
 
     property color surfaceColour: Colours.tPalette.m3surface
 
@@ -306,7 +313,7 @@ StyledWindow {
             screenState: root.screenState
             popouts: panels.popouts
 
-            fullscreen: root.hasFullscreen
+            fullscreen: root.flatMode
         }
     }
 
@@ -343,7 +350,7 @@ StyledWindow {
         y: panel.y + root.borderThickness
         implicitWidth: panel.width
         implicitHeight: panel.height
-        radius: Tokens.rounding.extraLarge
+        radius: root.hasMaximized ? 0 : Tokens.rounding.extraLarge
         deformScale: (deformAmount * Config.appearance.deformScale) / 10000
     }
 }

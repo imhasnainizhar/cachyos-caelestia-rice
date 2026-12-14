@@ -18,8 +18,10 @@ Item {
     id: root
     required property var panelWindow
     readonly property int space: GlobalStates.shownSpace
-    readonly property bool hiddenSpace: GlobalStates.isHidden(space)
-    readonly property var entries: { HyprlandData.windowList; return hiddenSpace ? [] : GlobalStates.windowsOf(space); }
+    // Ctrl+H (2026-12-14): previews hidden -> tiles show the app icon only
+    readonly property bool hiddenSpace: false
+    readonly property bool iconsOnly: GlobalStates.previewsHidden
+    readonly property var entries: { HyprlandData.windowList; return GlobalStates.windowsOf(space); }
     readonly property int count: { HyprlandData.windowList; return GlobalStates.windowsOf(space).length; }
 
     readonly property int tileW: 232
@@ -51,7 +53,7 @@ Item {
             id: header
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: root.pad }
             horizontalAlignment: Text.AlignHCenter
-            text: "Space " + root.space + "  ·  " + GlobalStates.appsLabel(root.count) + (root.hiddenSpace ? "  ·  hidden" : "")
+            text: "Space " + root.space + "  ·  " + GlobalStates.appsLabel(root.count) + (root.iconsOnly ? "  ·  previews hidden (Ctrl+H)" : "") + "  ·  drag an app onto a space below to move it" 
             color: Appearance.colors.colOnLayer1
             font.pixelSize: Appearance.font.pixelSize.small
         }
@@ -64,6 +66,7 @@ Item {
             contentWidth: width
             contentHeight: contentH
             flickableDirection: Flickable.VerticalFlick
+            interactive: !GlobalStates.dragActive
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar { policy: body.contentHeight > body.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
 
@@ -99,7 +102,7 @@ Item {
                         property bool hovered: false
                         width: root.tileW
                         height: root.tileH
-                        opacity: minimized ? 0.45 : 1
+                        opacity: (GlobalStates.dragActive && GlobalStates.dragAddress === win.address) ? 0.35 : (minimized ? 0.45 : 1)
 
                         Rectangle {
                             id: card
@@ -112,7 +115,7 @@ Item {
 
                             ScreencopyView {
                                 id: preview
-                                visible: tile.tl !== null
+                                visible: tile.tl !== null && !root.iconsOnly
                                 anchors { top: parent.top; left: parent.left; right: parent.right; bottom: label.top; margins: 8 }
                                 captureSource: tile.tl
                                 live: true
@@ -131,7 +134,7 @@ Item {
                                 Rectangle { anchors.fill: parent; radius: 8 }
                             }
                             Image {
-                                visible: tile.tl === null
+                                visible: tile.tl === null || root.iconsOnly
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 anchors.verticalCenter: parent.verticalCenter
                                 anchors.verticalCenterOffset: -12
@@ -173,13 +176,31 @@ Item {
                                     color: Appearance.colors.colOnLayer2
                                 }
                             }
+                            // click = focus/restore the app; drag onto a space slate = move it there
                             MouseArea {
                                 anchors.fill: parent
                                 hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
+                                preventStealing: true
+                                cursorShape: GlobalStates.dragActive ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+                                property point start
+                                property bool dragging: false
                                 onEntered: tile.hovered = true
                                 onExited: tile.hovered = false
-                                onClicked: GlobalStates.activateWindow(tile.win.address, tile.minimized)
+                                onPressed: mouse => { start = Qt.point(mouse.x, mouse.y); dragging = false; }
+                                onPositionChanged: mouse => {
+                                    if (!pressed) return;
+                                    const p = mapToItem(null, mouse.x, mouse.y);
+                                    if (!dragging && Math.hypot(mouse.x - start.x, mouse.y - start.y) > 10) {
+                                        dragging = true;
+                                        GlobalStates.beginDrag("window", tile.win.address, root.space, tile.iconPath, tile.win.title || tile.win.class);
+                                    }
+                                    if (dragging) GlobalStates.updateDrag(p.x, p.y);
+                                }
+                                onReleased: mouse => {
+                                    if (dragging) { dragging = false; GlobalStates.endDrag(); return; }
+                                    GlobalStates.activateWindow(tile.win.address, tile.minimized);
+                                }
+                                onCanceled: { if (dragging) { dragging = false; GlobalStates.cancelDrag(); } }
                             }
                         }
                     }

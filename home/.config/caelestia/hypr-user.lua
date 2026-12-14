@@ -346,9 +346,12 @@ do
 end
 
 -- Apps that draw their own close/min/max buttons never get a hyprbars title bar
-hl.window_rule({ name = "maxfs-nobar-csd-extra",
-    match = { class = "(?i:^(spotify|equibop|discord|vesktop|legcord|armcord|org\\.gnome\\..*|org\\.kde\\..*|.*nautilus.*|code|cursor|codium|thunar|nemo|kitty-.*)$)" },
-    ["hyprbars:no_bar"] = true })
+-- only when hyprbars is loaded (otherwise Hyprland shows "unknown field hyprbars:no_bar") (2026-12-14)
+if HF and HF.bars_loaded then
+    hl.window_rule({ name = "maxfs-nobar-csd-extra",
+        match = { class = "(?i:^(spotify|equibop|discord|vesktop|legcord|armcord|org\\.gnome\\..*|org\\.kde\\..*|.*nautilus.*|code|cursor|codium|thunar|nemo|kitty-.*)$)" },
+        ["hyprbars:no_bar"] = true })
+end
 
 -- ===== Spaces stay alive while empty so 3-finger swipe can reach them (2026-12-08) =====
 pcall(dofile, os.getenv("HOME") .. "/.config/caelestia/hypr-spaces.lua")

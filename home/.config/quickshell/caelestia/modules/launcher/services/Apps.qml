@@ -4,12 +4,25 @@ import Quickshell
 import Caelestia.Config
 import Caelestia.Models
 import qs.utils
+import qs.services
 
 Searcher {
     id: root
 
+    // Grok Bot 2026-12-14: launching from the menu minimizes the maximized app on the current
+    // workspace (to special:minimized via ~/.local/bin/hypr-minimize; restore from the dock,
+    // the overview, or Super+Shift+M)
+    function minimizeMaximized(): void {
+        const tls = Hypr.focusedWorkspace?.toplevels.values ?? [];
+        for (const t of tls) {
+            if ((t.lastIpcObject?.fullscreen ?? 0) > 0)
+                Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/hypr-minimize", "minimize", "0x" + t.address]);
+        }
+    }
+
     function launch(entry: DesktopEntry): void {
         appDb.incrementFrequency(entry.id);
+        minimizeMaximized();
 
         if (entry.runInTerminal)
             Quickshell.execDetached({

@@ -6,6 +6,8 @@ import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Hyprland
 import "../../common"
+import "../../common/functions"
+import "../../common/widgets"
 import "../../services"
 import "."
 
@@ -170,6 +172,7 @@ Scope {
                     }
                     // close: Escape (cancels selection) or Enter (commits it)
                     if (event.key === Qt.Key_Escape) {
+                        if (GlobalStates.dragActive) { GlobalStates.cancelDrag(); event.accepted = true; return; }
                         GlobalStates.overviewSelectedWorkspaceId = -1;
                         GlobalStates.overviewOpen = false;
                         event.accepted = true;
@@ -187,7 +190,7 @@ Scope {
                     // Ctrl+H hides/unhides the hovered (or shown) space; arrows, Tab and
                     // 1-9 move through all spaces (not just a fixed group of 3).
                     if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_H) {
-                        GlobalStates.toggleHidden(GlobalStates.hideTarget());
+                        GlobalStates.togglePreviews();
                         event.accepted = true;
                         return;
                     }
@@ -335,6 +338,40 @@ Scope {
                 anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: Config.options.position.topMargin }
             }
 
+            // drag ghost: follows the pointer while an app or a space is dragged (2026-12-14)
+            Rectangle {
+                id: dragGhost
+                visible: GlobalStates.overviewOpen && GlobalStates.dragActive
+                z: 50
+                x: GlobalStates.dragX - width / 2
+                y: GlobalStates.dragY - height / 2
+                width: ghostRow.implicitWidth + 24
+                height: 44
+                radius: 14
+                color: ColorUtils.applyAlpha(Appearance.colors.colLayer2, 0.95)
+                border.width: 2
+                border.color: GlobalStates.dragTarget >= 1 ? Appearance.colors.colPrimary : Appearance.colors.colLayer2Border
+                Row {
+                    id: ghostRow
+                    anchors.centerIn: parent
+                    spacing: 8
+                    Image {
+                        visible: GlobalStates.dragIcon.length > 0
+                        source: GlobalStates.dragIcon
+                        width: 24; height: 24
+                        sourceSize: Qt.size(24, 24)
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    StyledText {
+                        text: GlobalStates.dragLabel + (GlobalStates.dragTarget >= 1
+                            ? (GlobalStates.dragKind === "space" ? "  →  position " : "  →  Space ") + GlobalStates.dragTarget : "")
+                        color: Appearance.colors.colOnLayer2
+                        font.pixelSize: Appearance.font.pixelSize.small
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+            }
+
             SpacesRow {
                 id: spacesRow
                 panelWindow: root
@@ -420,6 +457,19 @@ Scope {
         }
         // Spaces (Grok Bot 2026-12-08)
         function hide(id: int) { GlobalStates.toggleHidden(id); }
+        // Ctrl+H preview switch / drag helpers (Grok Bot 2026-12-14), also used for testing
+        function togglePreviews() { GlobalStates.togglePreviews(); }
+        function previews(): string { return GlobalStates.previewsHidden ? "hidden" : "shown"; }
+        function moveWindow(address: string, space: int) { GlobalStates.moveWindowTo(address, space); }
+        function reorder(from: int, to: int) { GlobalStates.reorderSpace(from, to); }
+        // drop test: runs the same begin/update/end path a mouse drag uses, at scene point (x, y)
+        function testDrop(kind: string, address: string, space: int, x: real, y: real): string {
+            GlobalStates.beginDrag(kind, address, space, "", "test");
+            GlobalStates.updateDrag(x, y);
+            const t = GlobalStates.dragTarget;
+            const ok = GlobalStates.endDrag();
+            return "target=" + t + " done=" + ok;
+        }
         function create() { GlobalStates.createSpace(); }
         function remove(id: int) { GlobalStates.removeSpace(id); }
         function spaces(): string { return JSON.stringify({ ids: GlobalStates.spaceIds, hidden: GlobalStates.hiddenSpaces, shown: GlobalStates.shownSpace, count: GlobalStates.spaceCount }); }

@@ -14,7 +14,7 @@ Region {
     required property var win
 
     readonly property real borderThickness: win.contentItem.Config.border.thickness
-    readonly property real clampedThickness: win.contentItem.Config.border.clampedThickness
+    readonly property real clampedThickness: win.flatMode ? win.contentItem.Config.border.minThickness : win.contentItem.Config.border.clampedThickness
 
     x: bar.clampedWidth + win.dragMaskPadding
     y: clampedThickness + win.dragMaskPadding
