@@ -55,6 +55,10 @@ StyledRect {
 
                 property real targetMax: 1024
                 property real smoothMax: targetMax
+                // while the history is still filling, snap the scale instead of animating from the 1 KB/s
+                // default (that animation made the graph look completely full at first)
+                readonly property bool snapScale: NetworkUsage.downloadBuffer.count < 4
+                opacity: NetworkUsage.downloadBuffer.count < 2 ? 0 : 1
 
                 anchors.fill: parent
                 line1: NetworkUsage.uploadBuffer // qmllint disable missing-type
@@ -69,6 +73,8 @@ StyledRect {
                 Connections {
                     function onValuesChanged(): void {
                         sparkline.targetMax = Math.max(NetworkUsage.downloadBuffer.maximum, NetworkUsage.uploadBuffer.maximum, 1024);
+                        if (sparkline.snapScale)
+                            sparkline.smoothMax = sparkline.targetMax;
                         slideAnim.restart();
                     }
 
@@ -87,6 +93,8 @@ StyledRect {
                 }
 
                 Behavior on smoothMax {
+                    enabled: !sparkline.snapScale
+
                     Anim {}
                 }
             }

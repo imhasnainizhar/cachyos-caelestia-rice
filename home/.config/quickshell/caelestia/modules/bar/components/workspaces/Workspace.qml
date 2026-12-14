@@ -29,7 +29,7 @@ Item {
 
     readonly property list<HyprlandToplevel> toplevels: Hypr.toplevelsForWs(ws, GlobalConfig.bar.workspaces.ignoredTags)
     readonly property bool isOccupied: toplevels.length > 0
-    readonly property bool hasWindows: ws !== 3 && isOccupied && showWindows && Config.bar.workspaces.maxWindowIcons > 0
+    readonly property bool hasWindows: isOccupied && showWindows && Config.bar.workspaces.maxWindowIcons > 0
     readonly property bool focused: activeWsId === ws
     readonly property list<int> focusedShapeList: [MaterialShape.Slanted, MaterialShape.Oval, MaterialShape.Pill, MaterialShape.Triangle, MaterialShape.Arrow, MaterialShape.Diamond, MaterialShape.Pentagon, MaterialShape.Gem, MaterialShape.VerySunny, MaterialShape.Sunny, MaterialShape.Cookie4Sided, MaterialShape.Cookie6Sided, MaterialShape.Cookie7Sided, MaterialShape.Cookie9Sided, MaterialShape.Cookie12Sided, MaterialShape.Clover4Leaf, MaterialShape.SoftBurst, MaterialShape.Ghostish]
 
@@ -172,27 +172,6 @@ Item {
         }
     }
 
-    Component {
-        id: spotifyComponent
-
-        Item {
-            implicitWidth: Tokens.sizes.bar.innerWidth - Tokens.padding.small
-            implicitHeight: Tokens.sizes.bar.innerWidth - Tokens.padding.small
-
-            Text {
-                anchors.centerIn: parent
-                text: "\uf1bc"
-                color: root.fgColour
-                font.family: "JetBrainsMono Nerd Font"
-                font.pixelSize: Math.round(parent.implicitHeight * 0.62)
-
-                Behavior on color {
-                    CAnim {}
-                }
-            }
-        }
-    }
-
     ColumnLayout {
         id: layout
 
@@ -205,8 +184,6 @@ Item {
             Layout.alignment: Qt.AlignHCenter | Qt.AlignTop
             Layout.preferredHeight: Tokens.sizes.bar.innerWidth - Tokens.padding.small
             sourceComponent: {
-                if (root.ws === 3)
-                    return spotifyComponent;
                 if (root.displayType === BarWorkspaceDisplay.Icons)
                     return iconLoaderComponent;
                 if (root.displayType === BarWorkspaceDisplay.Text)
@@ -227,7 +204,7 @@ Item {
             Layout.preferredHeight: root.hasWindows && item ? (item as LazyListView).layoutHeight : 0
 
             visible: active
-            active: root.ws !== 3 && root.showWindows && Config.bar.workspaces.maxWindowIcons > 0
+            active: root.showWindows && Config.bar.workspaces.maxWindowIcons > 0
 
             sourceComponent: LazyListView {
                 spacing: 0
