@@ -265,6 +265,7 @@ StyledWindow {
         bar: bar
         borderThickness: root.borderLayoutThickness
         fullscreen: root.hasFullscreen
+        maximized: root.hasMaximized
 
         Panels {
             id: panels
@@ -313,7 +314,8 @@ StyledWindow {
             screenState: root.screenState
             popouts: panels.popouts
 
-            fullscreen: root.flatMode
+            fullscreen: root.hasFullscreen
+            maximized: root.hasMaximized
         }
     }
 

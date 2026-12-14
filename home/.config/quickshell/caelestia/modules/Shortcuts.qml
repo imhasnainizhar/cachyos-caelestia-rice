@@ -65,8 +65,10 @@ Scope {
         // qmllint enable unresolved-type
         name: "launcher"
         description: "Toggle launcher"
-        onPressed: root.launcherInterrupted = false
-        onReleased: {
+        // 2026-12-14: the Super_L bind already has the release flag, and on Hyprland 0.57 (Lua) the
+        // global dispatcher only delivers a "pressed" event (no "released"), so toggling in
+        // onReleased never happened. Toggle on pressed (= when Super is let go).
+        onPressed: {
             if (!root.launcherInterrupted && !root.hasFullscreen) {
                 const screenState = ShellState.forActive();
                 screenState.launcher = !screenState.launcher;

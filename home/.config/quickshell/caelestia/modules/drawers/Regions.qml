@@ -14,11 +14,12 @@ Region {
     required property var win
 
     readonly property real borderThickness: win.contentItem.Config.border.thickness
-    readonly property real clampedThickness: win.flatMode ? win.contentItem.Config.border.minThickness : win.contentItem.Config.border.clampedThickness
+    readonly property real clampedThickness: win.hasMaximized ? Math.max(4, win.contentItem.Config.border.minThickness) : win.contentItem.Config.border.clampedThickness
+    readonly property real leftEdge: win.hasMaximized ? Math.max(4, bar.clampedWidth) : bar.clampedWidth
 
-    x: bar.clampedWidth + win.dragMaskPadding
+    x: leftEdge + win.dragMaskPadding
     y: clampedThickness + win.dragMaskPadding
-    width: win.width - bar.clampedWidth - clampedThickness - win.dragMaskPadding * 2
+    width: win.width - leftEdge - clampedThickness - win.dragMaskPadding * 2
     height: win.height - clampedThickness * 2 - win.dragMaskPadding * 2
     intersection: Intersection.Xor
 
@@ -99,6 +100,9 @@ Region {
         y: root.win.height - 16
         width: dockW
         height: 16
-        intersection: Intersection.Subtract
+        // Combine (not Subtract): child regions shape the INNER rect, which is then Xor'd with the
+        // window, so adding the dock strip to it is what leaves a real hole for the dock hot edge
+        // (Subtract made it captured as soon as the edge strip got thin over maximized apps) (2026-12-14)
+        intersection: Intersection.Combine
     }
 }
