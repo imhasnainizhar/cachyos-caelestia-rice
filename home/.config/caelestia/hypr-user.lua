@@ -195,3 +195,7 @@ end
 
 -- ===== Spaces stay alive while empty so 3-finger swipe can reach them (2026-12-08) =====
 pcall(dofile, os.getenv("HOME") .. "/.config/caelestia/hypr-spaces.lua")
+
+-- Super tap opens launcher via direct IPC (global shortcut path unreliable) (Grok Bot 2026-12-14)
+pcall(function() hl.unbind("SUPER + SUPER_L") end)
+hl.bind("SUPER + SUPER_L", hl.dsp.exec_cmd("sh -c \"date +%T >> /tmp/superkey.log; qs -c caelestia ipc call drawers toggle launcher\""), { release = true })
