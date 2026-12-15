@@ -97,9 +97,9 @@ Region {
             return isNaN(v) || v <= 0 ? 560 : v;
         }
         x: (root.win.width - dockW) / 2
-        y: root.win.height - 16
+        y: root.win.height - 2
         width: dockW
-        height: 16
+        height: 2
         // Combine (not Subtract): child regions shape the INNER rect, which is then Xor'd with the
         // window, so adding the dock strip to it is what leaves a real hole for the dock hot edge
         // (Subtract made it captured as soon as the edge strip got thin over maximized apps) (2026-12-14)

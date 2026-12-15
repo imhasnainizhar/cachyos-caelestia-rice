@@ -208,6 +208,7 @@ StyledWindow {
             id: sidebarBg
 
             panel: panels.sidebar
+            flat: true
             deformAmount: 0.03
             implicitHeight: panel.height * (1 / rawDeformMatrix.m22) + 2
             exclude: panels.sidebar.offsetScale > 0.08 ? [] : [utilsBg]
@@ -233,6 +234,7 @@ StyledWindow {
             id: utilsBg
 
             panel: panels.utilities
+            flat: true
             deformAmount: panels.sidebar.visible ? 0.1 : 0.15
             exclude: panels.sidebar.offsetScale > 0.08 ? [] : [sidebarBg]
             topLeftRadius: Math.max(0, Math.min(1, panels.sidebar.offsetScale / 0.3)) * radius
@@ -352,7 +354,9 @@ StyledWindow {
         y: panel.y + root.borderThickness
         implicitWidth: panel.width
         implicitHeight: panel.height
-        radius: root.hasMaximized ? 0 : Tokens.rounding.extraLarge
+        // maximized apps: rounded as normal, except panels from the right (flat) (2026-12-15)
+        property bool flat: false
+        radius: (flat && root.hasMaximized) ? 0 : Tokens.rounding.extraLarge
         deformScale: (deformAmount * Config.appearance.deformScale) / 10000
     }
 }

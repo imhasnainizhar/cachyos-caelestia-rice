@@ -19,7 +19,9 @@ CustomMouseArea {
     required property bool fullscreen
     // maximized app (2026-12-14): edge hover strips are at least 4 px so hover always triggers
     property bool maximized: false
-    readonly property real minEdge: maximized ? Math.max(4, Config.border.minThickness) : Config.border.minThickness
+    readonly property real minEdge: edge
+    // Hover triggers only at the very last pixels of the screen edge (2026-12-15)
+    readonly property real edge: 2
 
     property point dragStart
     property bool dashboardShortcutActive
@@ -47,12 +49,12 @@ CustomMouseArea {
 
     function inTopPanel(panel: Item, x: real, y: real): bool {
         const panelHeight = panel.height * (1 - (panel.offsetScale ?? 0)); // qmllint disable missing-property
-        return y < Math.max(root.minEdge, Config.border.thickness + panelHeight) && withinPanelWidth(panel, x, y);
+        return y < root.edge + panelHeight && withinPanelWidth(panel, x, y);
     }
 
     function inBottomPanel(panel: Item, x: real, y: real, isCorner = false): bool {
         const panelHeight = panel.height * (1 - (panel.offsetScale ?? 0)); // qmllint disable missing-property
-        return y > height - Math.max(root.minEdge, Config.border.thickness + panelHeight) - (isCorner ? Config.border.rounding : 0) && withinPanelWidth(panel, x, y);
+        return y > height - (root.edge + panelHeight) - (isCorner && panelHeight > 1 ? Config.border.rounding : 0) && withinPanelWidth(panel, x, y);
     }
 
     function onWheel(event: WheelEvent): void {
@@ -111,7 +113,7 @@ CustomMouseArea {
         }
 
         // Show bar in non-exclusive mode on hover
-        if (!screenState.bar && (Config.bar.showOnHover || root.maximized) && x < Math.max(root.minEdge, bar.clampedWidth))
+        if (!screenState.bar && (Config.bar.showOnHover || root.maximized) && x < Math.max(root.edge, bar.implicitWidth))
             bar.isHovered = true;
         else if (root.maximized && bar.isHovered && !popouts.hasCurrent && x > bar.implicitWidth + 40)
             bar.isHovered = false;

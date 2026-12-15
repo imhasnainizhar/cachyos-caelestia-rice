@@ -319,8 +319,8 @@ PanelWindow {
         // Only the dock's own horizontal span (centered), not the full screen width.
         x: Math.max(0, dockBox.x - win.hotPad)
         width: Math.min(win.width, dockBox.width + win.hotPad * 2)
-        y: win.shown ? dockBox.y : win.height - 16
-        height: win.shown ? (win.height - dockBox.y) : 16
+        y: win.shown ? dockBox.y : win.height - 2
+        height: win.shown ? (win.height - dockBox.y) : 2
     }
     Item {
         id: maskPopup
@@ -334,7 +334,7 @@ PanelWindow {
         id: trigger
         x: Math.max(0, dockBox.x - win.hotPad); width: Math.min(win.width, dockBox.width + win.hotPad * 2)
         anchors.bottom: parent.bottom
-        height: win.shown ? (win.height - dockBox.y) : 16
+        height: win.shown ? (win.height - dockBox.y) : 2
         HoverHandler { id: triggerHover }
     }
 
