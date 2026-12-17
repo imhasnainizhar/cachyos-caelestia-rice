@@ -20,7 +20,8 @@ hl.on("hyprland.start", function()
 
     -- Location provider and night light
     hl.exec_cmd("/usr/lib/geoclue-2.0/demos/agent")
-    hl.exec_cmd("sleep 1 && gammastep")
+    -- night light (gammastep) disabled 2026-12-17; toggle lives in the Caelestia control panel
+    -- hl.exec_cmd("sleep 1 && gammastep")
 
     -- Forward bluetooth media commands to MPRIS
     hl.exec_cmd("mpris-proxy")

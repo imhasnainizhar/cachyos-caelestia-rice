@@ -21,7 +21,7 @@ StyledRect {
     readonly property var quickToggles: {
         const seenIds = new Set();
 
-        return Config.utilities.quickToggles.values.filter(item => {
+        const list = Config.utilities.quickToggles.values.filter(item => {
             if (!item.enabled)
                 return false;
 
@@ -36,6 +36,13 @@ StyledRect {
             seenIds.add(item.id);
             return true;
         });
+        // Night light toggle (added 2026-12-17)
+        if (!seenIds.has("nightLight"))
+            list.push({
+                id: "nightLight",
+                enabled: true
+            });
+        return list;
     }
     readonly property int splitIndex: Math.ceil(quickToggles.length / 2)
     readonly property bool needExtraRow: quickToggles.length > 6
@@ -137,6 +144,14 @@ StyledRect {
                         icon: "notifications_off"
                         checked: Notifs.dnd
                         onClicked: Notifs.dnd = !Notifs.dnd
+                    }
+                }
+                DelegateChoice {
+                    roleValue: "nightLight"
+                    delegate: Toggle {
+                        icon: "nightlight"
+                        checked: NightLight.enabled
+                        onClicked: NightLight.enabled = !NightLight.enabled
                     }
                 }
                 DelegateChoice {
