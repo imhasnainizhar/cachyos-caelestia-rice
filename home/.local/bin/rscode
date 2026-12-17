@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# rscode: launcher wrapper for the RSCode AppImage (added 2026-12-17 by Grok Bot).
+# RSCode 1.151.0.3 AppImage bundles Ubuntu 22.04 copies of libstdc++, libwayland-client and
+# libxkbcommon; on CachyOS with Mesa 26.x these break Mesa EGL/Vulkan and the app exits with
+# "Failed to create surface: Failed to create surface for any enabled backend: {}".
+# Preloading the system copies fixes it (upstream: rokartur/rscode#1077).
+# Also drops AppImage env vars inherited from another AppImage (e.g. Grok Bot), which would
+# otherwise make RSCode AppRun look for itself in the wrong mount.
+set -u
+for v in APPDIR APPIMAGE ARGV0 OWD; do unset "$v"; done
+if [[ "${LD_LIBRARY_PATH:-}" == *"/.mount_"* ]]; then
+  LD_LIBRARY_PATH=$(printf "%s" "$LD_LIBRARY_PATH" | tr ":" "\n" | grep -v "/\.mount_" | paste -sd: -)
+  if [[ -n "$LD_LIBRARY_PATH" ]]; then export LD_LIBRARY_PATH; else unset LD_LIBRARY_PATH; fi
+fi
+pre=""
+for l in libstdc++.so.6 libwayland-client.so.0 libxkbcommon.so.0 libxkbcommon-x11.so.0; do
+  [[ -e "/usr/lib/$l" ]] && pre="${pre:+$pre:}/usr/lib/$l"
+done
+[[ -n "$pre" ]] && export LD_PRELOAD="${pre}${LD_PRELOAD:+:$LD_PRELOAD}"
+app="${RSCODE_APPIMAGE:-}"
+if [[ -z "$app" ]]; then
+  app=$(ls -t "$HOME"/Applications/RSCode-*-linux-x64.AppImage 2>/dev/null | head -n1)
+fi
+if [[ -z "$app" || ! -x "$app" ]]; then
+  echo "rscode: no RSCode AppImage found in ~/Applications" >&2
+  exit 1
+fi
+exec "$app" "$@"
