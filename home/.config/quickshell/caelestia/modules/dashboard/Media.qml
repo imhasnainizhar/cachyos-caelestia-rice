@@ -135,15 +135,67 @@ Item {
                 active: opacity > 0
 
                 sourceComponent: RowLayout {
-                    spacing: Tokens.spacing.extraLarge
+                    // Spacing is carried by the lyrics column's left margin so it can animate away with the column
+                    spacing: 0
 
-                    Details {
+                    ColumnLayout {
                         Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        spacing: Tokens.spacing.largeIncreased
+
+                        Details {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                        }
+
+                        // Player picker moves here when the lyrics column (which normally holds it) is hidden
+                        // Grows in (height + fade) when the lyrics column collapses, shrinks away when it returns
+                        PlayerSelector {
+                            id: movedSelector
+
+                            readonly property bool shown: !lyricsColumn.showLyrics
+                            readonly property real fullHeight: implicitHeight
+
+                            Layout.alignment: Qt.AlignRight
+                            Layout.preferredWidth: Tokens.sizes.dashboard.mediaSectionWidth
+                            availableWidth: Tokens.sizes.dashboard.mediaSectionWidth
+
+                            Layout.preferredHeight: shown ? fullHeight : 0
+                            Layout.maximumHeight: Layout.preferredHeight
+                            Layout.minimumHeight: 0
+                            clip: true
+                            opacity: shown ? 1 : 0
+                            enabled: shown
+
+                            Behavior on Layout.preferredHeight {
+                                Anim {}
+                            }
+
+                            Behavior on opacity {
+                                Anim {
+                                    type: movedSelector.shown ? Anim.SlowEffects : Anim.DefaultEffects
+                                }
+                            }
+                        }
                     }
 
                     LyricsAndSelector {
+                        id: lyricsColumn
+
+                        readonly property real sectionWidth: Tokens.sizes.dashboard.mediaSectionWidth
                         Layout.fillHeight: true
-                        implicitWidth: Tokens.sizes.dashboard.mediaSectionWidth
+                        Layout.minimumWidth: 0
+                        Layout.leftMargin: showLyrics ? Tokens.spacing.extraLarge : 0
+                        Layout.preferredWidth: showLyrics ? sectionWidth : 0
+                        implicitWidth: sectionWidth
+
+                        Behavior on Layout.preferredWidth {
+                            Anim {}
+                        }
+
+                        Behavior on Layout.leftMargin {
+                            Anim {}
+                        }
                     }
                 }
             }

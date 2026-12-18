@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Mirror MPRIS cover-art temp files written by Flatpak browsers (e.g. Flatpak Chrome
+# writes mpris:artUrl = file:///tmp/.com.google.Chrome.XXXXXX) from the sandbox private
+# /tmp into the host /tmp, so the Caelestia shell can load the cover image.
+# Runs as a user service: caelestia-flatpak-art-sync.service
+set -u
+uid=$(id -u)
+interval=${CAELESTIA_ART_SYNC_INTERVAL:-1}
+
+sync_once() {
+  local pid mnt base f dst src_m
+  declare -A seen=()
+  for pid in /proc/[0-9]*; do
+    pid=${pid#/proc/}
+    [ "$(stat -c %u "/proc/$pid" 2>/dev/null)" = "$uid" ] || continue
+    grep -qs " /newroot " "/proc/$pid/mountinfo" 2>/dev/null || continue   # flatpak sandbox
+    mnt=$(readlink "/proc/$pid/ns/mnt" 2>/dev/null) || continue
+    [ -n "${seen[$mnt]:-}" ] && continue
+    seen[$mnt]=1
+    for f in $(nsenter -t "$pid" -m -U --preserve-credentials -- \
+        sh -c "ls -1d /tmp/.com.google.Chrome.* /tmp/.org.chromium.Chromium.* /tmp/.com.brave.Browser.* /tmp/.com.microsoft.Edge.* 2>/dev/null" 2>/dev/null); do
+      base=${f##*/}
+      case "$base" in *[!A-Za-z0-9._-]*) continue ;; esac
+      dst="/tmp/$base"
+      if [ -e "$dst" ]; then
+        src_m=$(nsenter -t "$pid" -m -U --preserve-credentials -- stat -c %Y "$f" 2>/dev/null) || continue
+        [ "$src_m" -gt "$(stat -c %Y "$dst" 2>/dev/null || echo 0)" ] || continue
+      fi
+      if nsenter -t "$pid" -m -U --preserve-credentials -- cat "$f" > "$dst.tmp.$$" 2>/dev/null && [ -s "$dst.tmp.$$" ]; then
+        chmod 600 "$dst.tmp.$$"
+        mv -f "$dst.tmp.$$" "$dst"
+      else
+        rm -f "$dst.tmp.$$"
+      fi
+    done
+  done
+}
+
+if [ "${1:-}" = "--once" ]; then sync_once; exit 0; fi
+while :; do sync_once; sleep "$interval"; done

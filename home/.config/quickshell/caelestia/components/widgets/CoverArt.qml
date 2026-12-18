@@ -104,4 +104,24 @@ Item {
             maskSource: shapeWrapper
         }
     }
+
+    // Some players (e.g. Flatpak Chrome) publish artUrl files that appear on disk a
+    // moment after the URL is set. Retry a failed local art file for a short while
+    // instead of staying on the placeholder.
+    property int artRetries: 0
+
+
+    Timer {
+        id: artRetry
+
+        interval: 1000
+        repeat: true
+        running: image.status === Image.Error && root.artRetries < 15 && String(image.source).startsWith("file://")
+        onTriggered: {
+            root.artRetries++;
+            const src = image.source;
+            image.source = "";
+            image.source = src;
+        }
+    }
 }
