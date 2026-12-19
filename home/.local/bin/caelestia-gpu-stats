@@ -1,0 +1,300 @@
+#!/usr/bin/env python3
+import glob
+import json
+import os
+import re
+import shutil
+import subprocess
+import time
+
+STATE_PATH = f"/tmp/caelestia-gpu-state-{os.getuid()}.json"
+
+
+def read_text(path):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return None
+
+
+def read_float(path):
+    val = read_text(path)
+    if val is None:
+        return None
+    try:
+        return float(val)
+    except ValueError:
+        return None
+
+
+def load_state():
+    try:
+        with open(STATE_PATH, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(state):
+    try:
+        tmp = STATE_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(state, f)
+        os.replace(tmp, STATE_PATH)
+    except OSError:
+        pass
+
+
+def clean_gpu_name(raw, vendor_hex):
+    if not raw:
+        return {"0x8086": "Intel GPU", "0x1002": "AMD GPU", "0x10de": "NVIDIA GPU"}.get(vendor_hex, "GPU")
+    name = raw.strip()
+    if vendor_hex in ("0x1002", "0x10de"):
+        m = re.search(r"\[([^\]]+)\]", name)
+        if m and len(m.group(1)) >= 4:
+            name = m.group(1)
+    for pat in (
+        r"\bCorporation\b",
+        r"\bIntegrated Graphics Controller\b",
+        r"\bGraphics Controller\b",
+        r"\bVGA compatible controller\b",
+        r"\b3D controller\b",
+        r"\bDisplay controller\b",
+        r"\(rev [0-9a-fA-F]+\)",
+    ):
+        name = re.sub(pat, "", name, flags=re.IGNORECASE)
+    name = re.sub(r"\s+", " ", name).strip(" -")
+    if vendor_hex == "0x8086" and "intel" not in name.lower():
+        name = f"Intel {name}"
+    elif vendor_hex == "0x1002" and not any(k in name.lower() for k in ("amd", "radeon")):
+        name = f"AMD {name}"
+    elif vendor_hex == "0x10de" and not any(k in name.lower() for k in ("nvidia", "geforce", "rtx", "gtx", "quadro")):
+        name = f"NVIDIA {name}"
+    if vendor_hex == "0x8086" and not any(k in name.lower() for k in ("graphics", "arc", "iris", "uhd")):
+        name = f"{name} Graphics"
+    return name
+
+
+def lspci_name(pci_slot):
+    if not pci_slot or not shutil.which("lspci"):
+        return None
+    try:
+        out = subprocess.check_output(
+            ["lspci", "-mm", "-s", pci_slot],
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=1.5,
+        ).strip()
+        parts = re.findall(r"\"([^\"]*)\"", out)
+        if len(parts) >= 3:
+            vendor_str = parts[1].strip()
+            device_str = parts[2].strip()
+            if device_str:
+                if vendor_str.lower().startswith("intel"):
+                    return f"Intel {device_str}"
+                return device_str
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return None
+
+
+def query_nvidia():
+    if not shutil.which("nvidia-smi"):
+        return {}
+    try:
+        out = subprocess.check_output(
+            [
+                "nvidia-smi",
+                "--query-gpu=pci.bus_id,name,utilization.gpu,temperature.gpu",
+                "--format=csv,noheader,nounits",
+            ],
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=1.5,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    result = {}
+    for line in out.splitlines():
+        cols = [c.strip() for c in line.split(",")]
+        if len(cols) < 4:
+            continue
+        bus_raw, name, util_s, temp_s = cols[0], cols[1], cols[2], cols[3]
+        bus_norm = re.sub(r"^0000([0-9a-fA-F]{4}:)", r"\1", bus_raw.lower())
+        try:
+            util = max(0.0, min(1.0, float(util_s) / 100.0))
+        except ValueError:
+            util = None
+        try:
+            temp = float(temp_s)
+        except ValueError:
+            temp = None
+        result[bus_norm] = {"name": name, "usage": util, "temperature": temp}
+    return result
+
+
+def find_device_hwmon_temp(dev_path):
+    for tpath in sorted(glob.glob(os.path.join(dev_path, "hwmon", "hwmon*", "temp*_input"))):
+        val = read_float(tpath)
+        if val is not None and val > 0:
+            return round(val / 1000.0, 1)
+    return None
+
+
+def find_soc_package_temp():
+    for hdir in sorted(glob.glob("/sys/class/hwmon/hwmon*")):
+        if read_text(os.path.join(hdir, "name")) == "coretemp":
+            for lpath in sorted(glob.glob(os.path.join(hdir, "temp*_label"))):
+                lbl = read_text(lpath) or ""
+                if "package" in lbl.lower():
+                    val = read_float(lpath.replace("_label", "_input"))
+                    if val is not None and val > 0:
+                        return round(val / 1000.0, 1)
+    for zdir in sorted(glob.glob("/sys/class/thermal/thermal_zone*")):
+        if read_text(os.path.join(zdir, "type")) == "x86_pkg_temp":
+            val = read_float(os.path.join(zdir, "temp"))
+            if val is not None and val > 0:
+                return round(val / 1000.0, 1)
+    return None
+
+
+def find_intel_rc6_path(card_path):
+    candidates = [
+        os.path.join(card_path, "gt", "gt0", "rc6_residency_ms"),
+        os.path.join(card_path, "device", "tile0", "gt0", "gtidle", "idle_residency_ms"),
+        os.path.join(card_path, "gt", "gt0", "gtidle", "idle_residency_ms"),
+    ]
+    for p in candidates:
+        if os.path.isfile(p):
+            return p
+    return None
+
+
+def main():
+    card_paths = sorted(
+        p for p in glob.glob("/sys/class/drm/card[0-9]*")
+        if re.fullmatch(r"card\d+", os.path.basename(p))
+    )
+
+    state = load_state()
+    new_state = {}
+    nvidia_map = None
+    seen_pci = set()
+    cards = []
+
+    for card_path in card_paths:
+        dev_path = os.path.join(card_path, "device")
+        vendor = (read_text(os.path.join(dev_path, "vendor")) or "").lower()
+        if not vendor:
+            continue
+
+        uevent = read_text(os.path.join(dev_path, "uevent")) or ""
+        pci_slot = ""
+        for line in uevent.splitlines():
+            if line.startswith("PCI_SLOT_NAME="):
+                pci_slot = line.split("=", 1)[1].strip().lower()
+                break
+
+        dedup_key = pci_slot or os.path.realpath(dev_path)
+        if dedup_key in seen_pci:
+            continue
+        seen_pci.add(dedup_key)
+
+        card_id = os.path.basename(card_path)
+        cards.append((card_id, card_path, dev_path, vendor, pci_slot))
+
+    now_ms = time.monotonic() * 1000.0
+    intel_first_sample = {}
+    for card_id, card_path, dev_path, vendor, pci_slot in cards:
+        if vendor == "0x8086":
+            rc6_path = find_intel_rc6_path(card_path)
+            if rc6_path:
+                prev = state.get(card_id)
+                if not prev or (now_ms - prev.get("ts", 0)) < 80 or (now_ms - prev.get("ts", 0)) > 60000:
+                    val = read_float(rc6_path)
+                    if val is not None:
+                        intel_first_sample[card_id] = (now_ms, val)
+
+    if intel_first_sample:
+        time.sleep(0.12)
+        now_ms = time.monotonic() * 1000.0
+
+    gpus = []
+    for card_id, card_path, dev_path, vendor, pci_slot in cards:
+        usage = None
+        temp = None
+        name = None
+        vendor_name = {"0x8086": "intel", "0x1002": "amd", "0x10de": "nvidia"}.get(vendor, "generic")
+
+        if vendor == "0x10de":
+            if nvidia_map is None:
+                nvidia_map = query_nvidia()
+            nv = nvidia_map.get(pci_slot)
+            if nv:
+                name = nv["name"]
+                usage = nv["usage"]
+                temp = nv["temperature"]
+
+        if vendor == "0x1002":
+            busy = read_float(os.path.join(dev_path, "gpu_busy_percent"))
+            if busy is not None:
+                usage = max(0.0, min(1.0, busy / 100.0))
+            temp = find_device_hwmon_temp(dev_path)
+
+        if vendor == "0x8086":
+            rc6_path = find_intel_rc6_path(card_path)
+            if rc6_path:
+                cur_rc6 = read_float(rc6_path)
+                if cur_rc6 is not None:
+                    if card_id in intel_first_sample:
+                        prev_ts, prev_rc6 = intel_first_sample[card_id]
+                    else:
+                        prev = state.get(card_id, {})
+                        prev_ts = prev.get("ts")
+                        prev_rc6 = prev.get("rc6")
+                    if prev_ts is not None and prev_rc6 is not None:
+                        dt = now_ms - prev_ts
+                        dr = cur_rc6 - prev_rc6
+                        if dt >= 50 and dr >= 0:
+                            usage = max(0.0, min(1.0, 1.0 - (dr / dt)))
+                    new_state[card_id] = {"ts": now_ms, "rc6": cur_rc6}
+
+            if usage is None:
+                act = read_float(os.path.join(card_path, "gt_act_freq_mhz"))
+                mx = read_float(os.path.join(card_path, "gt_max_freq_mhz"))
+                if act is not None and mx and mx > 0:
+                    usage = max(0.0, min(1.0, act / mx))
+
+            temp = find_device_hwmon_temp(dev_path)
+            if temp is None:
+                temp = find_soc_package_temp()
+
+        if usage is None:
+            busy = read_float(os.path.join(dev_path, "gpu_busy_percent"))
+            if busy is not None:
+                usage = max(0.0, min(1.0, busy / 100.0))
+        if temp is None:
+            temp = find_device_hwmon_temp(dev_path)
+
+        if not name:
+            name = clean_gpu_name(lspci_name(pci_slot), vendor)
+
+        gpus.append({
+            "id": card_id,
+            "pci": pci_slot,
+            "vendor": vendor_name,
+            "name": name,
+            "usage": round(usage, 4) if usage is not None else 0.0,
+            "temperature": round(temp, 1) if temp is not None else 0.0,
+        })
+
+    if new_state:
+        save_state(new_state)
+
+    print(json.dumps(gpus))
+
+
+if __name__ == "__main__":
+    main()

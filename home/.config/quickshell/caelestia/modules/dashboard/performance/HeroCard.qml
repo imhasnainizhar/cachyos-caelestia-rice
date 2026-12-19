@@ -1,5 +1,8 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
 import M3Shapes
 import Caelestia.Config
 import Caelestia.I18n
@@ -17,6 +20,12 @@ StyledRect {
     required property color accent
     required property real usage
     required property real temperature
+
+    property var selectorItems: []
+    property int selectedIndex: 0
+    readonly property bool hasSelector: selectorItems && selectorItems.length > 1
+
+    signal selectorChosen(index: int)
 
     color: Colours.tPalette.m3surfaceContainer
     radius: Tokens.rounding.extraLarge
@@ -66,11 +75,82 @@ StyledRect {
         }
 
         StyledText {
+            visible: !root.hasSelector
             Layout.fillWidth: true
             text: root.subLabel
             font: Tokens.font.body.small
             color: Colours.palette.m3onSurfaceVariant
             elide: Text.ElideRight
+        }
+
+        StyledRect {
+            id: selectorBtn
+
+            visible: root.hasSelector
+            Layout.maximumWidth: parent.width
+            implicitWidth: Math.min(parent.width, selectorRow.implicitWidth + Tokens.padding.small * 2)
+            implicitHeight: selectorRow.implicitHeight + Tokens.padding.extraSmall * 2
+            radius: implicitHeight / 2 * Math.min(1, Tokens.rounding.scale)
+            color: Colours.palette.m3secondaryContainer
+
+            StateLayer {
+                color: Colours.palette.m3onSecondaryContainer
+                onClicked: selectorMenu.expanded = !selectorMenu.expanded
+            }
+
+            RowLayout {
+                id: selectorRow
+
+                anchors.fill: parent
+                anchors.leftMargin: Tokens.padding.small
+                anchors.rightMargin: Tokens.padding.extraSmall
+                spacing: Tokens.spacing.extraSmall
+
+                StyledText {
+                    Layout.fillWidth: true
+                    text: root.subLabel
+                    font: Tokens.font.body.small
+                    color: Colours.palette.m3onSecondaryContainer
+                    elide: Text.ElideRight
+                }
+
+                MaterialIcon {
+                    text: "expand_more"
+                    color: Colours.palette.m3onSecondaryContainer
+                    fontStyle: Tokens.font.icon.small
+                    rotation: selectorMenu.expanded ? 180 : 0
+
+                    Behavior on rotation {
+                        Anim {}
+                    }
+                }
+            }
+
+            Menu {
+                id: selectorMenu
+
+                attachTo: selectorBtn
+                attachSideX: Menu.Left
+                thisSideX: Menu.Left
+                attachSideY: Menu.Bottom
+                thisSideY: Menu.Top
+                marginY: Tokens.spacing.extraSmall
+                items: selectorVariants.instances
+                active: items[root.selectedIndex] ?? items[0] ?? null
+                onItemSelected: item => {
+                    const chosen = item as SelectorMenuItem;
+                    if (chosen && chosen.itemIndex >= 0)
+                        root.selectorChosen(chosen.itemIndex);
+                }
+
+                Variants {
+                    id: selectorVariants
+
+                    model: root.hasSelector ? root.selectorItems : []
+
+                    SelectorMenuItem {}
+                }
+            }
         }
     }
 
@@ -147,5 +227,22 @@ StyledRect {
             color: root.accent
             font: Tokens.font.headline.builders.small.width(50).build()
         }
+    }
+
+    component SelectorMenuItem: MenuItem {
+        required property var modelData
+        readonly property int itemIndex: {
+            if (!root.selectorItems || !modelData)
+                return -1;
+            for (let i = 0; i < root.selectorItems.length; i++) {
+                if (root.selectorItems[i]?.id === modelData.id)
+                    return i;
+            }
+            return -1;
+        }
+
+        icon: itemIndex === root.selectedIndex ? "check" : ""
+        text: modelData?.name ?? ""
+        activeIcon: root.icon
     }
 }

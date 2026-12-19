@@ -53,12 +53,14 @@ StyledRect {
             SparklineItem {
                 id: sparkline
 
-                property real targetMax: 1024
+                // Minimum 16 KB/s floor + 20% headroom so idle traffic and initial samples never fill the whole card
+                readonly property real minScale: 16384
+                readonly property real targetMax: Math.max(Math.max(NetworkUsage.downloadBuffer.maximum, NetworkUsage.uploadBuffer.maximum) * 1.2, minScale)
+                property bool scaleReady: false
                 property real smoothMax: targetMax
-                // while the history is still filling, snap the scale instead of animating from the 1 KB/s
-                // default (that animation made the graph look completely full at first)
-                readonly property bool snapScale: NetworkUsage.downloadBuffer.count < 4
+
                 opacity: NetworkUsage.downloadBuffer.count < 2 ? 0 : 1
+                slideProgress: 1
 
                 anchors.fill: parent
                 line1: NetworkUsage.uploadBuffer // qmllint disable missing-type
@@ -70,11 +72,10 @@ StyledRect {
                 maxValue: smoothMax
                 historyLength: NetworkUsage.historyLength
 
+                Component.onCompleted: Qt.callLater(() => scaleReady = true)
+
                 Connections {
                     function onValuesChanged(): void {
-                        sparkline.targetMax = Math.max(NetworkUsage.downloadBuffer.maximum, NetworkUsage.uploadBuffer.maximum, 1024);
-                        if (sparkline.snapScale)
-                            sparkline.smoothMax = sparkline.targetMax;
                         slideAnim.restart();
                     }
 
@@ -93,7 +94,7 @@ StyledRect {
                 }
 
                 Behavior on smoothMax {
-                    enabled: !sparkline.snapScale
+                    enabled: sparkline.scaleReady && NetworkUsage.downloadBuffer.count >= 4
 
                     Anim {}
                 }

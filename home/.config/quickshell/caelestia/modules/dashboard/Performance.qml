@@ -18,7 +18,7 @@ Item {
         id: placeholder
 
         anchors.centerIn: parent
-        active: !Config.dashboard.performance.showCpu && !(Config.dashboard.performance.showGpu && Gpu.type !== GpuType.None) && !Config.dashboard.performance.showMemory && !Config.dashboard.performance.showStorage && !Config.dashboard.performance.showNetwork && !(UPower.displayDevice.isLaptopBattery && Config.dashboard.performance.showBattery)
+        active: !Config.dashboard.performance.showCpu && !(Config.dashboard.performance.showGpu && (GpuMonitor.hasGpu || GpuMonitor.detecting)) && !Config.dashboard.performance.showMemory && !Config.dashboard.performance.showStorage && !Config.dashboard.performance.showNetwork && !(UPower.displayDevice.isLaptopBattery && Config.dashboard.performance.showBattery)
         asynchronous: true
 
         sourceComponent: ColumnLayout {
@@ -88,19 +88,21 @@ Item {
                 WrappedLoader {
                     id: gpuCard
 
-                    active: Config.dashboard.performance.showGpu && Gpu.type !== GpuType.None
+                    active: Config.dashboard.performance.showGpu && (GpuMonitor.hasGpu || GpuMonitor.detecting)
 
                     sourceComponent: HeroCard {
                         icon: "desktop_windows"
                         label: Tr.tr("GPU")
-                        subLabel: Gpu.name || (Gpu.detecting ? Tr.tr("Detecting GPU...") : Tr.trCtx("None", "GPU name"))
-                        usage: Gpu.percentage
-                        temperature: Gpu.temperature
+                        subLabel: GpuMonitor.name || (GpuMonitor.detecting ? Tr.tr("Detecting GPU...") : Tr.trCtx("None", "GPU name"))
+                        usage: GpuMonitor.usage
+                        temperature: GpuMonitor.temperature
                         accent: Colours.palette.m3secondary
+                        selectorItems: GpuMonitor.gpus
+                        selectedIndex: GpuMonitor.selectedIndex
+                        onSelectorChosen: index => GpuMonitor.selectGpu(index)
 
-                        ServiceRef {
-                            service: Gpu
-                        }
+                        Component.onCompleted: GpuMonitor.refCount += 1
+                        Component.onDestruction: GpuMonitor.refCount = Math.max(0, GpuMonitor.refCount - 1)
                     }
                 }
             }
