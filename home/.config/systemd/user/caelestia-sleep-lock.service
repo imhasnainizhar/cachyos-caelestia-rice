@@ -1,0 +1,13 @@
+[Unit]
+Description=Lock Caelestia screen instantly before system suspend
+PartOf=graphical-session.target
+After=graphical-session.target caelestia-shell.service
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/caelestia-sleep-lock
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

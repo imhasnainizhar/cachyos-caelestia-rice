@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""Hold a systemd-logind sleep delay inhibitor so Caelestia locks instantly
+BEFORE user.slice freezes on suspend, preventing open apps from flashing or
+replaying the lock animation on wake.
+"""
+import os
+import signal
+import subprocess
+import time
+import gi
+
+gi.require_version("Gio", "2.0")
+from gi.repository import Gio, GLib
+
+inhibit_fd = None
+bus = None
+
+def log(msg: str) -> None:
+    print(f"caelestia-sleep-lock: {msg}", flush=True)
+
+def acquire_inhibitor() -> None:
+    global inhibit_fd
+    if inhibit_fd is not None:
+        return
+    try:
+        res, fd_list = bus.call_with_unix_fd_list_sync(
+            "org.freedesktop.login1",
+            "/org/freedesktop/login1",
+            "org.freedesktop.login1.Manager",
+            "Inhibit",
+            GLib.Variant("(ssss)", ("sleep", "caelestia-sleep-lock", "Lock screen before suspend", "delay")),
+            GLib.VariantType("(h)"),
+            Gio.DBusCallFlags.NONE,
+            5000,
+            None,
+            None,
+        )
+        idx = res.unpack()[0]
+        inhibit_fd = fd_list.get(idx)
+        log(f"acquired sleep delay inhibitor fd={inhibit_fd}")
+    except Exception as e:
+        log(f"failed to acquire sleep inhibitor: {e}")
+
+def release_inhibitor() -> None:
+    global inhibit_fd
+    if inhibit_fd is not None:
+        try:
+            os.close(inhibit_fd)
+            log(f"released sleep delay inhibitor fd={inhibit_fd}")
+        except OSError:
+            pass
+        inhibit_fd = None
+
+def qs_call(*args: str, timeout: float = 2.0) -> str:
+    try:
+        r = subprocess.run(
+            ["/usr/bin/qs", "-c", "caelestia", "ipc", "call", *args],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+        return r.stdout.strip()
+    except Exception as e:
+        log(f"qs call {args} error: {e}")
+        return ""
+
+def lock_instant_and_wait() -> None:
+    if qs_call("lock", "isLocked") != "true":
+        log("locking screen instantly before suspend")
+        qs_call("lock", "lockInstant")
+        deadline = time.monotonic() + 2.5
+        while time.monotonic() < deadline:
+            if qs_call("lock", "isLocked") == "true":
+                break
+            time.sleep(0.05)
+        time.sleep(0.35)
+    else:
+        log("screen already locked before suspend")
+
+def on_prepare_for_sleep(_conn, _sender, _path, _iface, _signal, params, _user_data) -> None:
+    going_to_sleep = bool(params.unpack()[0])
+    if going_to_sleep:
+        try:
+            lock_instant_and_wait()
+        finally:
+            release_inhibitor()
+    else:
+        log("resumed from sleep")
+        acquire_inhibitor()
+        if qs_call("lock", "isLocked") != "true":
+            log("not locked after resume, locking instantly")
+            qs_call("lock", "lockInstant")
+
+def main() -> None:
+    global bus
+    bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+    acquire_inhibitor()
+    bus.signal_subscribe(
+        "org.freedesktop.login1",
+        "org.freedesktop.login1.Manager",
+        "PrepareForSleep",
+        "/org/freedesktop/login1",
+        None,
+        Gio.DBusSignalFlags.NONE,
+        on_prepare_for_sleep,
+        None,
+    )
+    loop = GLib.MainLoop()
+    def handle_sig(_signum, _frame):
+        release_inhibitor()
+        loop.quit()
+    signal.signal(signal.SIGTERM, handle_sig)
+    signal.signal(signal.SIGINT, handle_sig)
+    log("running")
+    loop.run()
+
+if __name__ == "__main__":
+    main()

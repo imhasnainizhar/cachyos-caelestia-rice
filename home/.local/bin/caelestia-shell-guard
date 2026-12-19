@@ -24,7 +24,7 @@ if [ -f "$flag" ]; then
   if [ -n "$owner" ] && [ "$owner" = "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
     if [ "$(/usr/bin/qs "${tgt[@]}" ipc call lock isLocked 2>/dev/null)" != true ]; then
       echo "caelestia-shell-guard: session was locked when the shell died, re-locking" >&2
-      /usr/bin/qs "${tgt[@]}" ipc call lock lock
+      /usr/bin/qs "${tgt[@]}" ipc call lock lockInstant 2>/dev/null || /usr/bin/qs "${tgt[@]}" ipc call lock lock
     fi
   else
     rm -f "$flag"

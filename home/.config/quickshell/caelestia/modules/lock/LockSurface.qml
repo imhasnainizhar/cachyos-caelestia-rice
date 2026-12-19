@@ -13,17 +13,21 @@ WlSessionLockSurface {
 
     required property WlSessionLock lock
     required property Pam pam
+    property bool instant: false
 
     readonly property alias unlocking: unlockAnim.running
+    readonly property real targetWidth: (root.screen?.height ?? 1080) * lockContent.Tokens.sizes.lock.heightMult * lockContent.Tokens.sizes.lock.ratio
+    readonly property real targetHeight: (root.screen?.height ?? 1080) * lockContent.Tokens.sizes.lock.heightMult
 
-    contentItem.Config.screen: screen.name
-    contentItem.Tokens.screen: screen.name
+    contentItem.Config.screen: screen?.name ?? ""
+    contentItem.Tokens.screen: screen?.name ?? ""
 
     color: "transparent"
 
     Connections {
         function onUnlock(): void {
-            unlockAnim.start();
+            if (!unlockAnim.running)
+                unlockAnim.start();
         }
 
         target: root.lock
@@ -88,14 +92,26 @@ WlSessionLockSurface {
     ParallelAnimation {
         id: initAnim
 
-        running: true
+        running: !root.instant
 
-        Anim {
-            target: background
-            property: "opacity"
-            to: 1
-            type: Anim.StandardLarge
+        // 1) Fade in the blurred background over open apps, then cross-fade open apps -> wallpaper behind the blur
+        SequentialAnimation {
+            Anim {
+                target: background
+                property: "opacity"
+                to: 1
+                type: Anim.StandardLarge
+            }
+            Anim {
+                target: wallpaperLayer
+                property: "opacity"
+                to: 1
+                duration: Tokens.anim.durations.large
+                easing: Tokens.anim.standard
+            }
         }
+
+        // 2) Lock card intro animation
         SequentialAnimation {
             ParallelAnimation {
                 Anim {
@@ -144,12 +160,12 @@ WlSessionLockSurface {
                 Anim {
                     target: lockContent
                     property: "implicitWidth"
-                    to: (root.screen?.height ?? 0) * lockContent.Tokens.sizes.lock.heightMult * lockContent.Tokens.sizes.lock.ratio
+                    to: root.targetWidth
                 }
                 Anim {
                     target: lockContent
                     property: "implicitHeight"
-                    to: (root.screen?.height ?? 0) * lockContent.Tokens.sizes.lock.heightMult
+                    to: root.targetHeight
                 }
             }
         }
@@ -159,7 +175,7 @@ WlSessionLockSurface {
         id: background
 
         anchors.fill: parent
-        opacity: 0
+        opacity: root.instant ? 1 : 0
 
         layer.enabled: true
         layer.effect: MultiEffect {
@@ -170,9 +186,30 @@ WlSessionLockSurface {
             blurMultiplier: 1
         }
 
-        Loader {
+        // Solid fallback so open apps can never bleed through on instant lock before wallpaper finishes decoding
+        Rectangle {
             anchors.fill: parent
-            sourceComponent: Config.lock.useWallpaper ? wallpaperBackground : screencopyBackground
+            color: Colours.palette.m3surface
+            visible: root.instant
+        }
+
+        // Live desktop capture used only during the initial normal-lock cross-fade; unloaded once wallpaper is opaque
+        Loader {
+            id: screencopyLoader
+
+            anchors.fill: parent
+            active: !root.instant && root.screen !== null && wallpaperLayer.opacity < 1
+            sourceComponent: screencopyBackground
+        }
+
+        // Current wallpaper cross-fades in over the live desktop behind the blurred lock background
+        CachingImage {
+            id: wallpaperLayer
+
+            anchors.fill: parent
+            path: Wallpapers.current
+            fillMode: Image.PreserveAspectCrop
+            opacity: root.instant ? 1 : 0
         }
     }
 
@@ -184,14 +221,6 @@ WlSessionLockSurface {
         }
     }
 
-    Component {
-        id: wallpaperBackground
-
-        CachingImage {
-            path: Wallpapers.current
-        }
-    }
-
     Item {
         id: lockContent
 
@@ -199,19 +228,19 @@ WlSessionLockSurface {
         readonly property int radius: size / 4 * Tokens.rounding.scale
 
         anchors.centerIn: parent
-        implicitWidth: size
-        implicitHeight: size
+        implicitWidth: root.instant ? root.targetWidth : size
+        implicitHeight: root.instant ? root.targetHeight : size
 
         visible: Config.lock.enabled
-        rotation: 180
-        scale: 0
+        rotation: root.instant ? 360 : 180
+        scale: root.instant ? 1 : 0
 
         StyledRect {
             id: lockBg
 
             anchors.fill: parent
             color: Colours.palette.m3surface
-            radius: parent.radius
+            radius: root.instant ? lockContent.Tokens.rounding.extraLarge * 1.5 : parent.radius
             opacity: Colours.transparency.enabled ? Colours.transparency.base : 1
 
             layer.enabled: true
@@ -228,19 +257,20 @@ WlSessionLockSurface {
             anchors.centerIn: parent
             text: "lock"
             fontStyle: Tokens.font.icon.builders.extraLarge.scale(4).weight(Font.Bold).build()
-            rotation: 180
+            rotation: root.instant ? 360 : 180
+            opacity: root.instant ? 0 : 1
         }
 
         Content {
             id: content
 
             anchors.centerIn: parent
-            width: (root.screen?.height ?? 0) * Tokens.sizes.lock.heightMult * Tokens.sizes.lock.ratio - Tokens.padding.extraLargeIncreased
-            height: (root.screen?.height ?? 0) * Tokens.sizes.lock.heightMult - Tokens.padding.extraLargeIncreased
+            width: root.targetWidth - Tokens.padding.extraLargeIncreased
+            height: root.targetHeight - Tokens.padding.extraLargeIncreased
 
             lock: root
-            opacity: 0
-            scale: 0
+            opacity: root.instant ? 1 : 0
+            scale: root.instant ? 1 : 0
         }
     }
 }

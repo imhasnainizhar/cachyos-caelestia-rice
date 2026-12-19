@@ -7,18 +7,40 @@ import Quickshell.Wayland
 import qs.components.misc
 
 Scope {
+    id: root
+
     property alias lock: lock
+    property bool instantLock: false
+
+    function lockNormal(): void {
+        root.instantLock = false;
+        lock.locked = true;
+    }
+
+    function lockInstant(): void {
+        root.instantLock = true;
+        lock.locked = true;
+    }
+
+    function unlock(): void {
+        lock.unlock();
+    }
 
     WlSessionLock {
         id: lock
 
         signal unlock
 
-        onLockedChanged: Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/caelestia-lock-hook", locked ? "lock" : "unlock"])
+        onLockedChanged: {
+            if (!locked)
+                root.instantLock = false;
+            Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/caelestia-lock-hook", locked ? "lock" : "unlock"]);
+        }
 
         LockSurface {
             lock: lock
             pam: pam
+            instant: root.instantLock
         }
     }
 
@@ -30,7 +52,7 @@ Scope {
 
     Loader {
         asynchronous: true
-        active: true
+        active: Quickshell.screens.length > 0
         onLoaded: active = false
 
         // Force a load of a screencopy so the one in the lock works
@@ -38,7 +60,7 @@ Scope {
         // the first request it fails to capture (because it's async and the compositor
         // refuses capture when locked)
         sourceComponent: ScreencopyView {
-            captureSource: Quickshell.screens[0]
+            captureSource: Quickshell.screens[0] ?? null
         }
     }
 
@@ -47,7 +69,7 @@ Scope {
         // qmllint enable unresolved-type
         name: "lock"
         description: "Lock the current session"
-        onPressed: lock.locked = true
+        onPressed: root.lockNormal()
     }
 
     // qmllint disable unresolved-type
@@ -55,16 +77,20 @@ Scope {
         // qmllint enable unresolved-type
         name: "unlock"
         description: "Unlock the current session"
-        onPressed: lock.unlock()
+        onPressed: root.unlock()
     }
 
     IpcHandler {
         function lock(): void {
-            lock.locked = true;
+            root.lockNormal();
+        }
+
+        function lockInstant(): void {
+            root.lockInstant();
         }
 
         function unlock(): void {
-            lock.unlock();
+            root.unlock();
         }
 
         function isLocked(): bool {

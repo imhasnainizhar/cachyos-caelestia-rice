@@ -28,7 +28,7 @@ Scope {
             return;
 
         if (action === "lock")
-            lock.lock.locked = true;
+            lock.lockNormal();
         else if (action === "unlock")
             lock.lock.locked = false;
         else if (typeof action === "string")
@@ -40,15 +40,15 @@ Scope {
     Connections {
         function onAboutToSleep(): void {
             if (GlobalConfig.general.idle.lockBeforeSleep)
-                root.lock.lock.locked = true;
+                root.lock.lockInstant();
         }
 
         function onLockRequested(): void {
-            root.lock.lock.locked = true;
+            root.lock.lockNormal();
         }
 
         function onUnlockRequested(): void {
-            root.lock.lock.unlock();
+            root.lock.unlock();
         }
 
         target: SessionManager

@@ -29,6 +29,9 @@
   "bar": {
     "workspaces": {
       "shown": 4
+    },
+    "tray": {
+      "recolour": true
     }
   },
   "general": {
