@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Caelestia.Config
+import Caelestia.Services
 import qs.services
 
 Scope {
@@ -16,5 +17,11 @@ Scope {
 
         if (GlobalConfig.utilities.vpn.enabled)
             VPN;
+    }
+
+    // Keep network history recording continuously (even while the dashboard is closed)
+    // so the Performance tab network graph is accurate the moment it opens.
+    ServiceRef {
+        service: NetworkUsage
     }
 }
