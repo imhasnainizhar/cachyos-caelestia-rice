@@ -2,6 +2,10 @@
 # VERSION: 3.0
 SETUVAR __done_min_cmd_duration:10000
 SETUVAR __done_notification_urgency_level:low
+SETUVAR fish_color_autosuggestion:6a5d50
+SETUVAR fish_color_search_match:fff7f3\x1e\x2d\x2dbackground\x3d815621\x1e\x2d\x2dbold
+SETUVAR fish_color_selection:fff7f3\x1e\x2d\x2dbackground\x3d815621\x1e\x2d\x2dbold
+SETUVAR fish_pager_color_progress:fff7f3\x1e\x2d\x2dbackground\x3d815621\x1e\x2d\x2dbold
 SETUVAR fish_user_paths:/home/thehasnainizhar/\x2elocal/bin
 SETUVAR pure_begin_prompt_with_current_directory:true
 SETUVAR pure_check_for_new_release:false
