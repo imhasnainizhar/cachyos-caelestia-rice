@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Wrapper around /usr/bin/caelestia to exclude the Caelestia sidebar from full screenshots and recordings (2026-12-20).
+set -uo pipefail
+REAL=/usr/bin/caelestia
+CAP="$HOME/.local/bin/caelestia-capture"
+
+sub="${1:-}"
+if [ "$sub" = "screenshot" ]; then
+  shift
+  intercept=1
+  for a in "$@"; do
+    case "$a" in
+      -r|--region|-h|--help|-f|--freeze) intercept=0 ;;
+    esac
+  done
+  if [ "$intercept" -eq 1 ] && [ -x "$CAP" ]; then
+    exec "$CAP" screenshot
+  fi
+  exec "$REAL" screenshot "$@"
+elif [ "$sub" = "record" ]; then
+  shift
+  if pidof gpu-screen-recorder >/dev/null 2>&1; then
+    exec "$REAL" record "$@"
+  fi
+  intercept=1
+  has_sound=0
+  for a in "$@"; do
+    case "$a" in
+      -r|--region|-sr|-rs|-p|--pause|-h|--help|-c|--clipboard) intercept=0 ;;
+      -s|--sound) has_sound=1 ;;
+    esac
+  done
+  if [ "$intercept" -eq 1 ] && [ -x "$CAP" ]; then
+    if [ "$has_sound" -eq 1 ]; then
+      exec "$CAP" record-audio
+    else
+      exec "$CAP" record
+    fi
+  fi
+  exec "$REAL" record "$@"
+fi
+
+exec "$REAL" "$@"

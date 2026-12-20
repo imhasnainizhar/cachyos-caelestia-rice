@@ -2,25 +2,74 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import qs.services
 
-Variants {
-    model: Screens.screens
+Scope {
+    id: drawersRoot
 
-    Scope {
-        id: scope
+    property bool hideBarForCapture: false
 
-        required property ShellScreen modelData
+    Timer {
+        id: captureRestoreTimer
+        interval: 1500
+        repeat: false
+        onTriggered: drawersRoot.hideBarForCapture = false
+    }
 
-        Exclusions {
-            screen: scope.modelData
-            bar: content.bar
+    IpcHandler {
+        target: "capturebar"
+
+        function hide(ms: int): void {
+            drawersRoot.hideBarForCapture = true;
+            captureRestoreTimer.interval = ms > 0 ? ms : 1500;
+            captureRestoreTimer.restart();
         }
 
-        ContentWindow {
-            id: content
+        function show(): void {
+            captureRestoreTimer.stop();
+            drawersRoot.hideBarForCapture = false;
+        }
+    }
 
-            screen: scope.modelData
+    Variants {
+        model: Screens.screens
+
+        Scope {
+            id: scope
+
+            required property ShellScreen modelData
+
+            Exclusions {
+                screen: scope.modelData
+                bar: content.bar
+            }
+
+            ContentWindow {
+                id: content
+
+                screen: scope.modelData
+            }
+
+            Connections {
+                target: drawersRoot
+
+                function onHideBarForCaptureChanged(): void {
+                    content.bar.suppressForCapture = drawersRoot.hideBarForCapture;
+                    if (drawersRoot.hideBarForCapture) {
+                        content.bar.isHovered = false;
+                        const st = ShellState.forScreen(scope.modelData);
+                        if (st) {
+                            st.bar = false;
+                            st.sidebar = false;
+                            st.utilities = false;
+                            st.dashboard = false;
+                            st.launcher = false;
+                        }
+                        content.bar.popouts.hasCurrent = false;
+                    }
+                }
+            }
         }
     }
 }

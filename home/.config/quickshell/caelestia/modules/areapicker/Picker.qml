@@ -17,6 +17,7 @@ MouseArea {
     required property ShellScreen screen
 
     property bool onClient
+    property bool capturing: root.loader.freeze
 
     property real realBorderWidth: onClient ? (Hypr.options["general:border_size"] ?? 1) : 2
     property real realRounding: onClient ? (Hypr.options["decoration:rounding"] ?? 0) : 0
@@ -104,10 +105,12 @@ MouseArea {
         Hypr.extras.refreshOptions();
 
         // Break binding if frozen
-        if (loader.freeze)
+        if (loader.freeze) {
             clients = clients;
-
-        opacity = 1;
+            freezeDelay.start();
+        } else {
+            opacity = 1;
+        }
 
         const ipc = clients[0]?.lastIpcObject;
         if (ipc?.at && ipc?.size) {
@@ -138,9 +141,11 @@ MouseArea {
         if (root.loader.freeze) {
             save();
         } else {
-            overlay.visible = border.visible = false;
+            root.capturing = true;
+            overlay.visible = false;
+            border.visible = false;
             screencopy.visible = false;
-            screencopy.active = true;
+            captureDelay.start();
         }
     }
 
@@ -161,6 +166,20 @@ MouseArea {
 
     focus: true
     Keys.onEscapePressed: closeAnim.start()
+
+    Timer {
+        id: freezeDelay
+        interval: 40
+        repeat: false
+        onTriggered: screencopy.active = true
+    }
+
+    Timer {
+        id: captureDelay
+        interval: 80
+        repeat: false
+        onTriggered: screencopy.active = true
+    }
 
     SequentialAnimation {
         id: closeAnim
@@ -214,17 +233,21 @@ MouseArea {
     Loader {
         id: screencopy
 
-        asynchronous: true
+        asynchronous: false
         anchors.fill: parent
 
-        active: root.loader.freeze
+        active: false
 
         sourceComponent: ScreencopyView {
             captureSource: root.screen
 
             onHasContentChanged: {
-                if (hasContent && !root.loader.freeze) {
-                    overlay.visible = border.visible = true;
+                if (!hasContent)
+                    return;
+                if (root.loader.freeze) {
+                    root.capturing = false;
+                    root.opacity = 1;
+                } else {
                     root.save();
                 }
             }
@@ -234,6 +257,7 @@ MouseArea {
     StyledRect {
         id: overlay
 
+        visible: !root.capturing
         anchors.fill: parent
         color: Colours.palette.m3secondaryContainer
         opacity: 0.3
@@ -266,6 +290,7 @@ MouseArea {
     Rectangle {
         id: border
 
+        visible: !root.capturing
         color: "transparent"
         radius: root.realRounding > 0 ? root.realRounding + root.realBorderWidth : 0
         border.width: root.realBorderWidth

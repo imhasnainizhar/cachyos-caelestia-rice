@@ -19,7 +19,8 @@ Item {
 
     function run(action: string): void {
         root.popouts.hasCurrent = false;
-        // let the popout disappear before grim/slurp so it isn't in the picture
+        // immediately collapse bar + popout before grim/slurp/recorder so sidebar is never captured
+        Quickshell.execDetached(["qs", "-c", "caelestia", "ipc", "call", "capturebar", "hide", "1500"]);
         Qt.callLater(() => Quickshell.execDetached(["bash", "-c", `sleep 0.25; exec "${root.helper}" ${action}`]));
     }
 

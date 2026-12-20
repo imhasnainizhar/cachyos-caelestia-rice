@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Capture helper for the Caelestia bar "capture" menu (added 2026-12-08).
-#   caelestia-capture screenshot            full screen (focused monitor) -> ~/Pictures/Screenshots + clipboard
-#   caelestia-capture screenshot-region     select a region (slurp)       -> ~/Pictures/Screenshots + clipboard
-#   caelestia-capture record                start full-screen recording  -> ~/Videos/Recordings (on stop)
-#   caelestia-capture record-region         start region recording       -> ~/Videos/Recordings (on stop)
-#   caelestia-capture record-audio          full screen + system audio
+# Capture helper for the Caelestia bar "capture" menu (updated 2026-12-20).
+#   caelestia-capture screenshot            full screen (sidebar excluded) -> ~/Pictures/Screenshots + clipboard
+#   caelestia-capture screenshot-region     select a region (slurp, clean) -> ~/Pictures/Screenshots + clipboard
+#   caelestia-capture record                start full-screen recording (sidebar excluded) -> ~/Videos/Recordings (on stop)
+#   caelestia-capture record-region         start region recording         -> ~/Videos/Recordings (on stop)
+#   caelestia-capture record-audio          full screen + system audio (sidebar excluded)
 #   caelestia-capture record-region-audio   region + system audio
 #   caelestia-capture stop                  stop the recording
 #   caelestia-capture status                prints recording / idle
@@ -21,26 +21,77 @@ fi
 
 SHOTS="$HOME/Pictures/Screenshots"
 REC=/usr/bin/gpu-screen-recorder
+CAELESTIA_BIN=/usr/bin/caelestia
 notify() { notify-send -a "Capture" -i "$1" "$2" "$3" 2>/dev/null || true; }
 recording() { pidof gpu-screen-recorder >/dev/null 2>&1; }
+
+hide_bar() {
+  qs -c caelestia ipc call capturebar hide "${1:-1500}" >/dev/null 2>&1 || true
+}
+
+content_region() {
+  python3 - <<'PY'
+import json, subprocess, sys
+try:
+    mons = json.loads(subprocess.check_output(["hyprctl", "monitors", "-j"], text=True))
+    clients = json.loads(subprocess.check_output(["hyprctl", "clients", "-j"], text=True))
+except Exception:
+    print("full")
+    sys.exit(0)
+
+mon = next((m for m in mons if m.get("focused")), mons[0] if mons else None)
+if not mon:
+    print("full")
+    sys.exit(0)
+
+name = mon["name"]
+spec = mon.get("specialWorkspace") or {}
+ws_id = spec.get("id") if spec.get("name") else (mon.get("activeWorkspace") or {}).get("id")
+has_fs = any(
+    c.get("workspace", {}).get("id") == ws_id and (c.get("fullscreen", 0) != 0)
+    for c in clients
+)
+
+res = mon.get("reserved") or [0, 0, 0, 0]
+rl, rt, rr, rb = [int(v) for v in res]
+
+if has_fs or (rl == 0 and rt == 0 and rr == 0 and rb == 0):
+    print(f"full {name}")
+else:
+    x = int(mon["x"]) + rl
+    y = int(mon["y"]) + rt
+    w = int(mon["width"]) - rl - rr
+    h = int(mon["height"]) - rt - rb
+    w -= (w % 2)
+    h -= (h % 2)
+    print(f"region {x} {y} {w} {h} {name}")
+PY
+}
 
 shot_full() {
   mkdir -p "$SHOTS"
   local f="$SHOTS/Screenshot_$(date +%Y-%m-%d_%H-%M-%S).png"
-  local mon
-  mon=$(hyprctl monitors -j 2>/dev/null | python3 -c 'import json,sys
-m=[x for x in json.load(sys.stdin) if x.get("focused")]
-print(m[0]["name"] if m else "")' 2>/dev/null)
-  if [ -n "$mon" ]; then grim -o "$mon" "$f" || { notify dialog-error "Screenshot failed" "grim failed"; exit 1; }
-  else grim "$f" || { notify dialog-error "Screenshot failed" "grim failed"; exit 1; }; fi
+  hide_bar 1200
+  sleep 0.35
+  local mode a b c d e
+  read -r mode a b c d e <<< "$(content_region)"
+  if [ "$mode" = "region" ]; then
+    grim -g "${a},${b} ${c}x${d}" "$f" || { notify dialog-error "Screenshot failed" "grim failed"; exit 1; }
+  elif [ -n "${a:-}" ]; then
+    grim -o "$a" "$f" || { notify dialog-error "Screenshot failed" "grim failed"; exit 1; }
+  else
+    grim "$f" || { notify dialog-error "Screenshot failed" "grim failed"; exit 1; }
+  fi
   wl-copy --type image/png < "$f"
   notify "$f" "Screenshot taken" "Saved to ${f/#$HOME/~} and copied to clipboard"
 }
 
 shot_region() {
   local geo
-  geo=$(slurp -d -b "#00000066" -c "#ffb4abff" -s "#ffb4ab33" 2>/dev/null) || exit 0
+  # Transparent interior (-s #00000000) + no_anim on selection layer + 100ms settle prevents overlay tint
+  geo=$(slurp -d -b "#00000066" -c "#ffb4abff" -s "#00000000" 2>/dev/null) || exit 0
   [ -n "$geo" ] || exit 0
+  sleep 0.1
   mkdir -p "$SHOTS"
   local f="$SHOTS/Screenshot_$(date +%Y-%m-%d_%H-%M-%S).png"
   grim -g "$geo" "$f" || { notify dialog-error "Screenshot failed" "grim failed"; exit 1; }
@@ -48,10 +99,25 @@ shot_region() {
   notify "$f" "Screenshot taken" "Saved to ${f/#$HOME/~} and copied to clipboard"
 }
 
-rec_start() { # args: extra caelestia record args
+rec_start() {
   if recording; then notify media-record "Already recording" "Stop the current recording first"; exit 0; fi
   mkdir -p "$HOME/Videos/Recordings"
-  exec caelestia record "$@"
+  local is_region=0 arg
+  for arg in "$@"; do
+    case "$arg" in
+      -r|--region|-sr|-rs) is_region=1 ;;
+    esac
+  done
+  if [ "$is_region" -eq 0 ]; then
+    hide_bar 1800
+    sleep 0.35
+    local mode a b c d e
+    read -r mode a b c d e <<< "$(content_region)"
+    if [ "$mode" = "region" ]; then
+      exec "$CAELESTIA_BIN" record "$@" -r "${c}x${d}+${a}+${b}"
+    fi
+  fi
+  exec "$CAELESTIA_BIN" record "$@"
 }
 
 case "${1:-}" in
@@ -61,7 +127,7 @@ case "${1:-}" in
   record-region)         rec_start -r ;;
   record-audio)          rec_start -s ;;
   record-region-audio)   rec_start -sr ;;
-  stop)                  if recording; then caelestia record; else notify media-record "Not recording" "Nothing to stop"; fi ;;
+  stop)                  if recording; then "$CAELESTIA_BIN" record; else notify media-record "Not recording" "Nothing to stop"; fi ;;
   status)                if recording; then echo recording; else echo idle; fi ;;
   *) sed -n '2,12p' "$0"; exit 1 ;;
 esac

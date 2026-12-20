@@ -16,6 +16,7 @@ Item {
     required property bool fullscreen
     // maximized app on screen (2026-12-14): bar hidden, slides in as an overlay on left-edge hover
     property bool maximized: false
+    property bool suppressForCapture: false
 
     readonly property bool disabled: Strings.testRegexList(Config.bar.excludedScreens, screen.name)
 
@@ -23,7 +24,7 @@ Item {
     readonly property int padding: Math.max(Tokens.padding.small, Config.border.thickness)
     readonly property int contentWidth: Tokens.sizes.bar.innerWidth + padding * 2
     readonly property int exclusiveZone: !disabled && (Config.bar.persistent || screenState.bar) ? contentWidth : Config.border.thickness
-    readonly property bool shouldBeVisible: !fullscreen && !disabled && (maximized ? (screenState.bar || isHovered) : (Config.bar.persistent || screenState.bar || isHovered))
+    readonly property bool shouldBeVisible: !suppressForCapture && !fullscreen && !disabled && (maximized ? (screenState.bar || isHovered) : (Config.bar.persistent || screenState.bar || isHovered))
     property bool isHovered
 
     function closeTray(): void {
@@ -64,6 +65,7 @@ Item {
         Transition {
             from: "visible"
             to: ""
+            enabled: !root.suppressForCapture
 
             Anim {
                 target: root
